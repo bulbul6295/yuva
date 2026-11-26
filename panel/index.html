@@ -1,0 +1,213 @@
+<!doctype html>
+<html lang="tr">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#f7f6ef">
+    <meta name="description" content="Yuva ebeveyn panelinden aile cihazlarını ve ders sorularını yönetin.">
+    <title>Yuva · Ebeveyn paneli</title>
+  </head>
+  <body>
+    <main id="auth-screen" class="auth-layout">
+      <aside class="auth-illustration" aria-label="Yuva">
+        <div class="brand brand-light"><span data-icon="nest" class="brand-mark" aria-hidden="true"></span><span>Yuva</span></div>
+        <div class="auth-lead">
+          <div class="brand-emblem" aria-hidden="true"><span data-icon="nest"></span></div>
+          <h1>Ekran zamanı,<br>öğrenme araları.</h1>
+          <p>Günlük süreleri ve ders sorularını aynı yerden yönet.</p>
+        </div>
+        <p class="auth-caption">Yuva Windows uygulamasının ebeveyn paneli</p>
+      </aside>
+      <section class="auth-card" aria-labelledby="auth-title">
+        <div class="brand brand-mobile"><span data-icon="nest" class="brand-mark" aria-hidden="true"></span><span>Yuva</span></div>
+        <div class="auth-heading">
+          <h2 id="auth-title">Ebeveyn girişi</h2>
+          <p id="auth-description">Aile cihazlarını yönetmek için giriş yap.</p>
+        </div>
+        <form id="auth-form" class="form-stack">
+          <label>E-posta<input id="email" name="email" type="email" autocomplete="email" maxlength="254" placeholder="ornek@eposta.com" required></label>
+          <label>Şifre<input id="password" name="password" type="password" autocomplete="current-password" minlength="6" maxlength="128" required></label>
+          <button id="auth-submit" type="submit" class="button primary">Giriş yap <span data-icon="arrow" aria-hidden="true"></span></button>
+          <p id="auth-error" class="error" role="alert" hidden></p>
+        </form>
+        <p class="auth-alternative"><span id="auth-prompt">Bir hesabın yok mu?</span> <button class="text-button" type="button" id="auth-mode">Hesap oluştur</button></p>
+        <p id="demo-note" class="demo-note" hidden><span data-icon="info" aria-hidden="true"></span> Deneme hesabı bu yerel ortamda oluşturulur.</p>
+      </section>
+    </main>
+
+    <div id="app-screen" class="shell" hidden>
+      <aside class="rail">
+        <a class="brand" href="#cihazlar" aria-label="Yuva cihazlar"><span data-icon="nest" class="brand-mark" aria-hidden="true"></span><span>Yuva<small>Ebeveyn paneli</small></span></a>
+        <nav class="navigation" aria-label="Panel bölümleri">
+          <a href="#cihazlar" data-page="cihazlar"><span data-icon="monitor" aria-hidden="true"></span>Cihazlar</a>
+          <a href="#sorular" data-page="sorular"><span data-icon="book" aria-hidden="true"></span>Soru bankası</a>
+          <a href="#ayarlar" data-page="ayarlar"><span data-icon="sliders" aria-hidden="true"></span>Cihaz ayarları</a>
+        </nav>
+        <div class="account">
+          <span id="account-initial" class="account-avatar" aria-hidden="true"></span>
+          <span id="account-email" class="account-email"></span>
+          <button class="icon-button" type="button" id="sign-out" aria-label="Çıkış yap" title="Çıkış yap"><span data-icon="exit" aria-hidden="true"></span></button>
+        </div>
+      </aside>
+
+      <main class="workspace" id="workspace">
+        <header class="workspace-heading">
+          <div><h1 id="page-title">Cihazlar</h1><p id="page-subtitle">Cihaz durumunu ve öğrenme aralarını yönet.</p></div>
+          <button id="open-pair" class="button primary" type="button"><span data-icon="plus" aria-hidden="true"></span>Cihaz eşleştir</button>
+        </header>
+        <p id="connection-message" class="notice" role="status" hidden>Firebase bağlantısı bekleniyor.</p>
+        <p id="status-message" class="notice" role="status" aria-live="polite" hidden></p>
+        <div id="device-picker" class="device-picker" hidden>
+          <label for="device-select"><span data-icon="monitor" aria-hidden="true"></span> Cihaz</label>
+          <select id="device-select"></select>
+        </div>
+
+        <section id="page-cihazlar" aria-labelledby="page-title">
+          <article id="empty-device" class="empty-device">
+            <span class="empty-symbol" data-icon="monitor" aria-hidden="true"></span>
+            <h2 id="empty-title">Cihazlar yükleniyor…</h2>
+            <p id="empty-copy"></p>
+          </article>
+          <div id="device-overview" hidden>
+            <article class="device-hero">
+              <div class="hero-identity"><div class="hero-icon" data-icon="monitor" aria-hidden="true"></div><div><p class="hero-label">Cihaz durumu</p><h2 id="device-name"></h2><span id="device-status" class="status-chip" role="status">Durum bekleniyor</span><p id="device-status-detail" class="hero-label status-detail" hidden></p></div></div>
+              <div class="hero-time"><span class="hero-label">Kalan günlük süre</span><strong id="remaining-time">—</strong><progress id="daily-progress" aria-label="Kullanılan günlük süre" max="1" value="0"></progress><div id="used-time" class="hero-label"></div><div id="state-updated" class="hero-label"></div></div>
+            </article>
+
+            <section class="panel-section" aria-labelledby="controls-title">
+              <div class="section-heading"><h2 id="controls-title">Cihaz kontrolleri</h2></div>
+              <p id="device-offline-copy" class="help-text device-offline-copy" hidden></p>
+              <p id="quiz-grade" class="help-text"></p>
+              <div class="action-grid" id="action-grid">
+                <button class="action-card" type="button" data-command="lock"><span class="action-icon" data-icon="lock" aria-hidden="true"></span><span class="action-label">Ders arası başlat</span><span class="action-arrow" data-icon="arrow" aria-hidden="true"></span></button>
+                <button class="action-card" type="button" data-command="unlock"><span class="action-icon" data-icon="unlock" aria-hidden="true"></span><span class="action-label">Kilidi aç</span><span class="action-arrow" data-icon="arrow" aria-hidden="true"></span></button>
+                <button class="action-card" type="button" data-command="message"><span class="action-icon" data-icon="message" aria-hidden="true"></span><span class="action-label">Mesaj gönder</span><span class="action-arrow" data-icon="arrow" aria-hidden="true"></span></button>
+                <button class="action-card" type="button" data-command="screenshot"><span class="action-icon" data-icon="image" aria-hidden="true"></span><span class="action-label">Ekran görüntüsü iste</span><span class="action-arrow" data-icon="arrow" aria-hidden="true"></span></button>
+                <button class="action-card" type="button" data-command="history"><span class="action-icon" data-icon="history" aria-hidden="true"></span><span class="action-label">Tarayıcı geçmişi</span><span class="action-arrow" data-icon="arrow" aria-hidden="true"></span></button>
+                <button class="action-card" type="button" data-command="files"><span class="action-icon" data-icon="folder" aria-hidden="true"></span><span class="action-label">Dosya listesi</span><span class="action-arrow" data-icon="arrow" aria-hidden="true"></span></button>
+              </div>
+            </section>
+
+            <section class="panel-section surface activity" aria-labelledby="activity-title">
+              <div class="section-heading"><h2 id="activity-title">Son etkinlikler</h2></div>
+              <p id="activity-empty" class="empty-line">Henüz etkinlik yok.</p>
+              <ol id="event-list" class="event-list"></ol>
+            </section>
+          </div>
+        </section>
+
+        <section id="page-sorular" aria-labelledby="page-title" hidden>
+          <div class="surface question-panel">
+            <div class="question-controls">
+              <div class="question-filters">
+                <label>Sınıf<select id="filter-grade"><option value="">Tümü</option></select></label>
+                <label>Ders<select id="filter-subject"><option value="">Tümü</option></select></label>
+              </div>
+              <button class="button primary" id="add-question" type="button"><span data-icon="plus" aria-hidden="true"></span>Soru ekle</button>
+            </div>
+            <p id="question-empty" class="empty-line">Henüz soru yok.</p>
+            <div class="table-scroller"><table id="question-table" hidden>
+              <thead><tr><th scope="col">Soru</th><th scope="col">Sınıf</th><th scope="col">Ders</th><th scope="col">Doğru cevap</th><th scope="col"><span class="visually-hidden">İşlemler</span></th></tr></thead>
+              <tbody id="question-list"></tbody>
+            </table></div>
+          </div>
+        </section>
+
+        <section id="page-ayarlar" aria-labelledby="page-title" hidden>
+          <p id="settings-empty" class="surface empty-line">Ayarları değiştirmek için bir cihaz eşleştir.</p>
+          <div id="settings-content" hidden>
+            <form id="device-settings" class="form-stack">
+              <div class="surface settings-card">
+                <h2>Öğrenme ve süre</h2>
+                <div class="form-row">
+                  <label>Sınıf düzeyi<select name="grade" id="device-grade" required></select></label>
+                  <label>Günlük sınır (dakika)<input id="limit-minutes" name="minutes" type="number" min="0" max="1440" step="1" required></label>
+                </div>
+                <p class="help-text">Süre dolunca erişim ertesi güne kadar kapanır. Ebeveyn erişimi daha erken açabilir. Sınırsız kullanım için 0 dakika seç.</p>
+              </div>
+              <fieldset class="surface settings-card">
+                <legend class="visually-hidden">Site kategorileri</legend>
+                <h2>Site kategorileri</h2>
+                <p class="help-text">Cihazda site filtresini etkinleştirip aşağıdaki kategorileri seç.</p>
+                <div class="category-grid">
+                  <label class="category"><span data-icon="people" aria-hidden="true"></span><input type="checkbox" name="social"><strong>Sosyal medya</strong><small>Sosyal ağ ve paylaşım siteleri</small></label>
+                  <label class="category"><span data-icon="game" aria-hidden="true"></span><input type="checkbox" name="games"><strong>Oyun siteleri</strong><small>Oyun platformları ve mağazaları</small></label>
+                  <label class="category"><span data-icon="shield" aria-hidden="true"></span><input type="checkbox" name="adult"><strong>Yetişkin içerik</strong><small>Bilinen yetişkin içerik siteleri</small></label>
+                </div>
+              </fieldset>
+              <div><button class="button primary" type="submit">Ayarları kaydet</button></div>
+            </form>
+            <div class="surface settings-card device-management">
+              <div><h2>Cihaz yönetimi</h2><p id="management-copy" class="help-text">Yuva’yı bu cihazda durdur veya kaldır.</p></div>
+              <div class="button-row"><button class="button secondary" data-command="stop" type="button">Durdur</button><button class="button danger" data-command="remove" type="button">Cihazı kaldır</button></div>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <dialog id="pair-dialog" aria-labelledby="pair-title">
+      <form id="pair-form" class="form-stack">
+        <div class="dialog-heading"><h2 id="pair-title">Cihaz eşleştir</h2><button class="icon-button" type="button" data-close aria-label="Kapat"><span data-icon="x" aria-hidden="true"></span></button></div>
+        <p class="help-text">Windows uygulamasındaki 15 dakikalık Yuva kodunu tara veya yaz.</p>
+        <div class="pair-scan">
+          <div class="button-row">
+            <button id="pair-camera" class="button secondary" type="button"><span data-icon="scan" aria-hidden="true"></span>Kamerayla tara</button>
+            <button id="pair-camera-stop" class="button secondary" type="button" hidden>Kamerayı kapat</button>
+            <button id="pair-image" class="button secondary" type="button"><span data-icon="image" aria-hidden="true"></span>Görsel seç</button>
+            <input id="pair-image-file" type="file" accept="image/png,image/jpeg,image/webp,.png,.jpg,.jpeg,.webp" aria-label="QR kodu görseli" hidden>
+          </div>
+          <p class="help-text">Kamera görüntüsü ve seçilen dosya tarayıcıda okunur.</p>
+          <video id="pair-video" muted playsinline aria-label="Yerel kamera önizlemesi" hidden></video>
+          <p id="pair-scan-status" class="help-text pair-scan-status" role="status" hidden></p>
+        </div>
+        <label>Eşleştirme kodu<input id="pair-code" name="code" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="32" placeholder="YUVA-XXXX-XXXX-XXXX-XXXX" required></label>
+        <p class="error" role="alert" hidden></p>
+        <div class="dialog-actions"><button class="button secondary" type="button" data-close>Vazgeç</button><button class="button primary" type="submit">Eşleştir</button></div>
+      </form>
+    </dialog>
+
+    <dialog id="question-dialog" aria-labelledby="question-dialog-title">
+      <form id="question-form" class="form-stack">
+        <div class="dialog-heading"><h2 id="question-dialog-title">Soru ekle</h2><button class="icon-button" type="button" data-close aria-label="Kapat"><span data-icon="x" aria-hidden="true"></span></button></div>
+        <div class="form-row"><label>Sınıf<select name="grade" id="question-grade" required></select></label><label>Ders<input name="subject" maxlength="70" required></label></div>
+        <label>Soru<textarea name="text" rows="3" maxlength="500" required></textarea></label>
+        <fieldset class="answers">
+          <legend>Şıklar ve doğru cevap</legend>
+          <div class="answer-row"><input type="radio" name="correct" value="0" aria-label="Doğru cevap A" required><label for="answer-a">A</label><input type="text" id="answer-a" name="option-a" aria-label="A şıkkı" maxlength="180" required></div>
+          <div class="answer-row"><input type="radio" name="correct" value="1" aria-label="Doğru cevap B" required><label for="answer-b">B</label><input type="text" id="answer-b" name="option-b" aria-label="B şıkkı" maxlength="180" required></div>
+          <div class="answer-row"><input type="radio" name="correct" value="2" aria-label="Doğru cevap C" required><label for="answer-c">C</label><input type="text" id="answer-c" name="option-c" aria-label="C şıkkı" maxlength="180" placeholder="İsteğe bağlı"></div>
+          <div class="answer-row"><input type="radio" name="correct" value="3" aria-label="Doğru cevap D" required><label for="answer-d">D</label><input type="text" id="answer-d" name="option-d" aria-label="D şıkkı" maxlength="180" placeholder="İsteğe bağlı"></div>
+        </fieldset>
+        <p class="error" role="alert" hidden></p>
+        <div class="dialog-actions"><button class="button secondary" type="button" data-close>Vazgeç</button><button class="button primary" type="submit">Kaydet</button></div>
+      </form>
+    </dialog>
+
+    <dialog id="message-dialog" aria-labelledby="message-title">
+      <form id="message-form" class="form-stack">
+        <div class="dialog-heading"><h2 id="message-title">Mesaj gönder</h2><button class="icon-button" type="button" data-close aria-label="Kapat"><span data-icon="x" aria-hidden="true"></span></button></div>
+        <label>Mesaj<textarea name="message" rows="4" maxlength="500" required></textarea></label>
+        <p class="error" role="alert" hidden></p>
+        <div class="dialog-actions"><button class="button secondary" type="button" data-close>Vazgeç</button><button class="button primary" type="submit">Gönder</button></div>
+      </form>
+    </dialog>
+
+    <dialog id="confirm-dialog" aria-labelledby="confirm-title">
+      <form id="confirm-form" class="form-stack">
+        <div class="dialog-heading"><h2 id="confirm-title"></h2><button class="icon-button" type="button" data-close aria-label="Kapat"><span data-icon="x" aria-hidden="true"></span></button></div>
+        <p id="confirm-copy" class="help-text"></p>
+        <p class="error" role="alert" hidden></p>
+        <div class="dialog-actions"><button class="button secondary" type="button" data-close>Vazgeç</button><button id="confirm-action" class="button danger" type="submit"></button></div>
+      </form>
+    </dialog>
+
+    <dialog id="result-dialog" class="result-dialog" aria-labelledby="result-title">
+      <div class="dialog-heading"><h2 id="result-title"></h2><button class="icon-button" type="button" data-close aria-label="Kapat"><span data-icon="x" aria-hidden="true"></span></button></div>
+      <p id="result-status" class="help-text" role="status"></p>
+      <div id="result-content"></div>
+      <div class="dialog-actions"><button class="button secondary" type="button" data-close>Kapat</button></div>
+    </dialog>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

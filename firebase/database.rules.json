@@ -1,0 +1,124 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "pairing": {
+      "$hash": {
+        ".read": "auth != null && data.exists() && (($hash.matches(/^[a-f0-9]{64}$/) && auth.token.firebase.sign_in_provider === 'password' && data.child('createdAt').val() > now - 900000) || (auth.token.firebase.sign_in_provider === 'anonymous' && data.child('deviceId').val() === auth.uid))",
+        ".write": "auth != null && $hash.matches(/^[a-f0-9]{64}$/) && ((auth.token.firebase.sign_in_provider === 'anonymous' && ((!data.exists() && newData.child('deviceId').val() === auth.uid && newData.child('createdAt').val() === now && !root.child('devices').child(auth.uid).child('ownership').exists() && newData.parent().parent().child('devices').child(auth.uid).child('identity').child('pairingHash').val() === $hash) || (data.child('deviceId').val() === auth.uid && !newData.exists()))) || (auth.token.firebase.sign_in_provider === 'password' && data.exists() && !newData.exists() && data.child('createdAt').val() > now - 900000 && !root.child('devices').child(data.child('deviceId').val()).child('ownership').exists() && newData.parent().parent().child('devices').child(data.child('deviceId').val()).child('ownership').child('parentId').val() === auth.uid))",
+        ".validate": "newData.hasChildren(['deviceId', 'createdAt'])",
+        "deviceId": { ".validate": "newData.isString() && newData.val().matches(/^[A-Za-z0-9_-]{1,128}$/)" },
+        "createdAt": { ".validate": "newData.isNumber()" },
+        "$other": { ".validate": false }
+      }
+    },
+    "devices": {
+      "$deviceId": {
+        "identity": {
+          ".read": "auth != null && ((auth.uid === $deviceId && auth.token.firebase.sign_in_provider === 'anonymous') || (auth.uid === data.parent().child('ownership').child('parentId').val() && auth.token.firebase.sign_in_provider === 'password' && !data.parent().child('ownership').child('revokedAt').exists()))",
+          ".write": "auth != null && auth.token.firebase.sign_in_provider === 'anonymous' && auth.uid === $deviceId && !data.parent().child('ownership').exists() && newData.exists() && newData.child('pairingHash').isString() && newData.child('pairingHash').val().matches(/^[a-f0-9]{64}$/) && newData.parent().parent().parent().child('pairing').child(newData.child('pairingHash').val()).child('deviceId').val() === auth.uid && newData.parent().parent().parent().child('pairing').child(newData.child('pairingHash').val()).child('createdAt').val() === now && (!data.exists() || !newData.parent().parent().parent().child('pairing').child(data.child('pairingHash').val()).exists())",
+          ".validate": "newData.hasChildren(['name', 'pairingHash'])",
+          "name": { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 80" },
+          "pairingHash": { ".validate": "newData.isString() && newData.val().matches(/^[a-f0-9]{64}$/)" },
+          "$other": { ".validate": false }
+        },
+        "ownership": {
+          ".read": "auth != null && ((auth.uid === $deviceId && auth.token.firebase.sign_in_provider === 'anonymous') || (auth.uid === data.child('parentId').val() && auth.token.firebase.sign_in_provider === 'password'))",
+          ".write": "auth != null && auth.token.firebase.sign_in_provider === 'password' && newData.child('parentId').val() === auth.uid && ((!data.exists() && newData.child('pairedAt').val() === now && !newData.child('revokedAt').exists() && data.parent().child('identity').child('pairingHash').isString() && root.child('pairing').child(data.parent().child('identity').child('pairingHash').val()).child('deviceId').val() === $deviceId && root.child('pairing').child(data.parent().child('identity').child('pairingHash').val()).child('createdAt').val() > now - 900000 && !newData.parent().parent().parent().child('pairing').child(data.parent().child('identity').child('pairingHash').val()).exists() && newData.parent().parent().parent().child('parents').child(auth.uid).child('deviceIds').child($deviceId).val() === true) || (data.child('parentId').val() === auth.uid && !data.child('revokedAt').exists() && newData.child('pairedAt').val() === data.child('pairedAt').val() && newData.child('revokedAt').val() === now && data.parent().child('state').child('status').val() === 'removed' && !newData.parent().parent().parent().child('parents').child(auth.uid).child('deviceIds').child($deviceId).exists()))",
+          ".validate": "newData.hasChildren(['parentId', 'pairedAt'])",
+          "parentId": { ".validate": "newData.isString()" },
+          "pairedAt": { ".validate": "newData.isNumber()" },
+          "revokedAt": { ".validate": "newData.isNumber()" },
+          "$other": { ".validate": false }
+        },
+        "settings": {
+          ".read": "auth != null && ((auth.uid === $deviceId && auth.token.firebase.sign_in_provider === 'anonymous') || (auth.uid === data.parent().child('ownership').child('parentId').val() && auth.token.firebase.sign_in_provider === 'password' && !data.parent().child('ownership').child('revokedAt').exists()))",
+          ".write": "auth != null && auth.token.firebase.sign_in_provider === 'password' && auth.uid === data.parent().child('ownership').child('parentId').val() && !data.parent().child('ownership').child('revokedAt').exists() && newData.exists()",
+          ".validate": "newData.hasChildren(['grade', 'dailyLimitMinutes', 'blockedCategories'])",
+          "grade": { ".validate": "newData.isNumber() && newData.val() % 1 === 0 && newData.val() >= 1 && newData.val() <= 12" },
+          "dailyLimitMinutes": { ".validate": "newData.isNumber() && newData.val() % 1 === 0 && newData.val() >= 0 && newData.val() <= 1440" },
+          "blockedCategories": {
+            ".validate": "newData.hasChildren(['social', 'games', 'adult'])",
+            "social": { ".validate": "newData.isBoolean()" },
+            "games": { ".validate": "newData.isBoolean()" },
+            "adult": { ".validate": "newData.isBoolean()" },
+            "$other": { ".validate": false }
+          },
+          "$other": { ".validate": false }
+        },
+        "state": {
+          ".read": "auth != null && ((auth.uid === $deviceId && auth.token.firebase.sign_in_provider === 'anonymous') || (auth.uid === data.parent().child('ownership').child('parentId').val() && auth.token.firebase.sign_in_provider === 'password' && !data.parent().child('ownership').child('revokedAt').exists()))",
+          ".write": "auth != null && auth.uid === $deviceId && auth.token.firebase.sign_in_provider === 'anonymous' && data.parent().child('identity').exists() && !data.parent().child('ownership').child('revokedAt').exists() && data.child('status').val() !== 'removed' && newData.child('updatedAt').val() === now",
+          ".validate": "newData.hasChildren(['status', 'locked', 'usedMinutesToday', 'updatedAt'])",
+          "status": { ".validate": "newData.val() === 'active' || newData.val() === 'stopped' || newData.val() === 'removed'" },
+          "locked": { ".validate": "newData.isBoolean()" },
+          "usedMinutesToday": { ".validate": "newData.isNumber() && newData.val() % 1 === 0 && newData.val() >= 0 && newData.val() <= 1440" },
+          "updatedAt": { ".validate": "newData.isNumber()" },
+          "reportsPresence": { ".validate": "newData.isBoolean() && newData.val() === true" },
+          "$other": { ".validate": false }
+        },
+        "commands": {
+          ".read": "auth != null && !data.parent().child('ownership').child('revokedAt').exists() && ((auth.uid === $deviceId && auth.token.firebase.sign_in_provider === 'anonymous' && data.parent().child('identity').exists()) || (auth.uid === data.parent().child('ownership').child('parentId').val() && auth.token.firebase.sign_in_provider === 'password'))",
+          "$commandId": {
+            ".write": "auth != null && $commandId.matches(/^[A-Za-z0-9_-]{1,64}$/) && !data.parent().parent().child('ownership').child('revokedAt').exists() && ((auth.uid === data.parent().parent().child('ownership').child('parentId').val() && auth.token.firebase.sign_in_provider === 'password' && ((!data.exists() && newData.child('createdAt').val() === now && data.parent().parent().child('state').child('status').val() !== 'removed') || (data.exists() && !newData.exists()))) || (auth.uid === $deviceId && auth.token.firebase.sign_in_provider === 'anonymous' && data.exists() && !newData.exists()))",
+            ".validate": "newData.hasChildren(['type', 'createdAt']) && (newData.child('type').val() === 'message') === newData.child('message').exists()",
+            "type": { ".validate": "newData.isString() && newData.val().matches(/^(lock|unlock|message|screenshot|history|files|stop|remove)$/)" },
+            "createdAt": { ".validate": "newData.isNumber()" },
+            "message": { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 500" },
+            "$other": { ".validate": false }
+          }
+        },
+        "events": {
+          ".indexOn": ["timestamp"],
+          ".read": "auth != null && ((auth.uid === $deviceId && auth.token.firebase.sign_in_provider === 'anonymous' && data.parent().child('identity').exists()) || (auth.uid === data.parent().child('ownership').child('parentId').val() && auth.token.firebase.sign_in_provider === 'password' && !data.parent().child('ownership').child('revokedAt').exists()))",
+          "$eventId": {
+            ".write": "auth != null && $eventId.matches(/^[A-Za-z0-9_-]{1,64}$/) && data.parent().parent().child('ownership').exists() && !data.parent().parent().child('ownership').child('revokedAt').exists() && ((auth.uid === $deviceId && auth.token.firebase.sign_in_provider === 'anonymous' && ((!data.exists() && newData.child('timestamp').val() === now) || (data.exists() && !newData.exists()))) || (auth.uid === data.parent().parent().child('ownership').child('parentId').val() && auth.token.firebase.sign_in_provider === 'password' && data.exists() && !newData.exists()))",
+            ".validate": "newData.hasChildren(['type', 'timestamp'])",
+            "type": { ".validate": "newData.isString() && newData.val().matches(/^(locked|unlocked|quiz_correct|quiz_incorrect|started|stopped|removed|message|screenshot|history|files|error)$/)" },
+            "timestamp": { ".validate": "newData.isNumber()" },
+            "detail": { ".validate": "newData.isString() && newData.val().length <= 500" },
+            "$other": { ".validate": false }
+          }
+        },
+        "results": {
+          "$type": {
+            ".read": "auth != null && $type.matches(/^(screenshot|history|files)$/) && auth.token.firebase.sign_in_provider === 'password' && auth.uid === data.parent().parent().child('ownership').child('parentId').val() && !data.parent().parent().child('ownership').child('revokedAt').exists() && (!data.exists() || data.child('createdAt').val() > now - 300000)",
+            ".write": "auth != null && $type.matches(/^(screenshot|history|files)$/) && data.parent().parent().child('ownership').exists() && !data.parent().parent().child('ownership').child('revokedAt').exists() && ((auth.uid === $deviceId && auth.token.firebase.sign_in_provider === 'anonymous' && ((!newData.exists()) || (newData.child('createdAt').val() === now && newData.child('requestId').isString() && newData.child('requestId').val().matches(/^[A-Za-z0-9_-]{1,64}$/) && (!data.exists() || newData.child('requestId').val() !== data.child('requestId').val()) && data.parent().parent().child('commands').child(newData.child('requestId').val()).child('type').val() === $type && data.parent().parent().child('commands').child(newData.child('requestId').val()).child('createdAt').val() > now - 300000 && !newData.parent().parent().child('commands').child(newData.child('requestId').val()).exists()))) || (auth.uid === data.parent().parent().child('ownership').child('parentId').val() && auth.token.firebase.sign_in_provider === 'password' && data.exists() && !newData.exists()))",
+            ".validate": "newData.hasChildren(['requestId', 'createdAt', 'data'])",
+            "requestId": { ".validate": "newData.isString() && newData.val().matches(/^[A-Za-z0-9_-]{1,64}$/)" },
+            "createdAt": { ".validate": "newData.isNumber()" },
+            "data": { ".validate": "newData.isString() && newData.val().length > 0 && (($type === 'screenshot' && newData.val().length <= 160000 && newData.val().beginsWith('/9j/') && newData.val().matches(/^[A-Za-z0-9+\\/]+={0,2}$/)) || ($type !== 'screenshot' && newData.val().length <= 48000 && newData.val().beginsWith('[') && newData.val().endsWith(']')))" },
+            "$other": { ".validate": false }
+          }
+        }
+      }
+    },
+    "parents": {
+      "$parentId": {
+        "deviceIds": {
+          ".read": "auth != null && auth.uid === $parentId && auth.token.firebase.sign_in_provider === 'password'",
+          "$deviceId": {
+            ".write": "auth != null && auth.uid === $parentId && auth.token.firebase.sign_in_provider === 'password' && newData.parent().parent().parent().parent().child('devices').child($deviceId).child('ownership').child('parentId').val() === auth.uid && ((!data.exists() && newData.val() === true && !root.child('devices').child($deviceId).child('ownership').exists() && !newData.parent().parent().parent().parent().child('devices').child($deviceId).child('ownership').child('revokedAt').exists()) || (data.val() === true && !newData.exists() && newData.parent().parent().parent().parent().child('devices').child($deviceId).child('ownership').child('revokedAt').val() === now))"
+          }
+        },
+        "questions": {
+          ".read": "auth != null && ((auth.uid === $parentId && auth.token.firebase.sign_in_provider === 'password') || (auth.token.firebase.sign_in_provider === 'anonymous' && root.child('devices').child(auth.uid).child('ownership').child('parentId').val() === $parentId && !root.child('devices').child(auth.uid).child('ownership').child('revokedAt').exists() && root.child('devices').child(auth.uid).child('settings').child('grade').exists() && query.orderByChild === 'grade' && query.equalTo === root.child('devices').child(auth.uid).child('settings').child('grade').val()))",
+          ".indexOn": ["grade"],
+          "$questionId": {
+            ".write": "auth != null && auth.uid === $parentId && auth.token.firebase.sign_in_provider === 'password' && $questionId.matches(/^[A-Za-z0-9_-]{1,64}$/)",
+            ".validate": "newData.hasChildren(['grade', 'subject', 'text', 'options', 'correctIndex']) && newData.child('options').hasChild(newData.child('correctIndex').val() + '')",
+            "grade": { ".validate": "newData.isNumber() && newData.val() % 1 === 0 && newData.val() >= 1 && newData.val() <= 12" },
+            "subject": { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 80" },
+            "text": { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 500" },
+            "options": {
+              ".validate": "newData.hasChildren(['0', '1']) && (!newData.hasChild('3') || newData.hasChild('2'))",
+              "$optionId": { ".validate": "$optionId.matches(/^[0-3]$/) && newData.isString() && newData.val().length > 0 && newData.val().length <= 180" }
+            },
+            "correctIndex": { ".validate": "newData.isNumber() && newData.val() % 1 === 0 && newData.val() >= 0 && newData.val() <= 3" },
+            "$other": { ".validate": false }
+          }
+        }
+      }
+    }
+  }
+}

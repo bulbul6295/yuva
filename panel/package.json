@@ -1,0 +1,21 @@
+{
+  "name": "yuva-panel",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1",
+    "build": "vite build --base=./",
+    "preview": "vite preview --host 127.0.0.1"
+  },
+  "dependencies": {
+    "@fontsource-variable/fraunces": "5.3.0",
+    "@fontsource-variable/nunito": "5.3.0",
+    "firebase": "13.4.0",
+    "image-dimensions": "2.5.1",
+    "jsqr": "1.4.0"
+  },
+  "devDependencies": {
+    "vite": "8.4.0"
+  }
+}

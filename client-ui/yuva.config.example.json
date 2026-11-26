@@ -1,0 +1,6 @@
+{
+  "projectId": "demo-yuva",
+  "apiKey": "demo-key",
+  "databaseUrl": "http://127.0.0.1:9000/?ns=demo-yuva-default-rtdb",
+  "authEmulator": "http://127.0.0.1:9099"
+}
