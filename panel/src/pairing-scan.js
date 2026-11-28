@@ -74,7 +74,7 @@ export function bindPairingScanner(dialog) {
     stop();
     codeInput.value = code.formatted;
     status('Yuva kodu okundu. Devam etmek için Eşleştir’e bas.');
-    codeInput.focus({ preventScroll: true });
+    dialog.querySelector('button[type=submit]').focus({ preventScroll: true });
     return true;
   }
 

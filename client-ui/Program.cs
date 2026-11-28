@@ -58,6 +58,16 @@ internal static class Program
             return 0;
         }
 
+        string? filterRecoveryIssue = null;
+        if (supervised)
+        {
+            try { SiteFilter.RecoverSettings(); }
+            catch (Exception ex) when (DeviceLink.ExpectedFailure(ex) || UninstallCleanup.IsLocalFailure(ex))
+            {
+                filterRecoveryIssue = "Önceki tarayıcı ayarı geri yüklenemedi. " + ex.Message;
+            }
+        }
+
         var store = LocalStore.Load();
         if (store.State.Status == "removed")
         {
@@ -95,7 +105,7 @@ internal static class Program
         }
 
         var config = FirebaseConfig.Parse(File.ReadAllText(AppPaths.Config));
-        using var window = new MainWindow(store, config, args.Contains("--show-status", StringComparer.Ordinal));
+        using var window = new MainWindow(store, config, args.Contains("--show-status", StringComparer.Ordinal), filterRecoveryIssue);
         Application.Run(window);
         return window.ExitCode;
     }

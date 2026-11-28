@@ -16,3 +16,5 @@ Canlı proje için `.env.example` dosyasını `.env.local` olarak kopyala, Fireb
 Düzenli bağlantı bildirimi gönderen bir cihazdan 90 saniye boyunca haber gelmezse panel cihazı çevrimdışı gösterir ve uzaktan komutları kapatır. Eski istemciler için bağlantı durumu bilinmiyor olarak gösterilir. Durum hesaplama testlerini `node --test presence.test.js` ile çalıştır.
 
 Eşleştirme penceresinde Windows uygulamasındaki QR kodunu kamerayla tara, PNG/JPEG/WebP görselini seç veya kodu yaz. Kamera için HTTPS ya da yerel geliştirme adresi ve tarayıcı izni gerekir. Kamera ve dosya taraması tarayıcıda yapılır ve yalnızca Yuva kodu alana yazılır. Eşleştirmeyi tamamlamak için **Eşleştir** düğmesine bas.
+
+**Cihaz ayarları → Ek siteler** bölümüne 20 adede kadar alan adı ekleyebilirsin. Bağlantı yapıştırıldığında listede yalnızca standart alan adı gösterilir ve kaydedilir. Panel, kaydedilen kuralları ve Windows’tan bildirilen filtre durumunu ayrı gösterir. Site filtresi için Windows’ta **Yuva → Ebeveyn seçenekleri → Site filtresini başlat** yolunu izle. Filtre, Windows sistem proxy ayarlarını kullanan tarayıcılarda çalışır.

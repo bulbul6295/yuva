@@ -1,6 +1,7 @@
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using Microsoft.Win32;
 
 namespace Yuva;
@@ -20,9 +21,12 @@ internal sealed class DeviceState
     public int UsedSeconds { get; set; }
     public bool DailyLocked { get; set; }
     public bool DailyOverride { get; set; }
+    public bool DailyWarningShown { get; set; }
+    public bool ParentLocked { get; set; }
     public bool Locked { get; set; }
     public string Status { get; set; } = "active";
     public bool StartWithWindows { get; set; } = true;
+    public bool SiteFilterApproved { get; set; }
     public bool AllowScreenshot { get; set; }
     public bool AllowHistory { get; set; }
     public string? AllowedFolder { get; set; }
@@ -43,7 +47,13 @@ internal sealed class DeviceState
         Rfc2898DeriveBytes.Pbkdf2(password, salt, 600_000, HashAlgorithmName.SHA256, 32);
 }
 
-internal sealed record DeviceSettings(int Grade = 1, int DailyLimitMinutes = 0, BlockedCategories? BlockedCategories = null);
+internal sealed record DeviceSettings(int Grade = 1, int DailyLimitMinutes = 0, BlockedCategories? BlockedCategories = null,
+    [property: JsonConverter(typeof(BlockedSitesConverter))] string[]? BlockedSites = null, bool SiteFilterEnabled = true)
+{
+    public bool SamePolicyAs(DeviceSettings other) => Grade == other.Grade && DailyLimitMinutes == other.DailyLimitMinutes &&
+        BlockedCategories == other.BlockedCategories && SiteFilterEnabled == other.SiteFilterEnabled &&
+        (BlockedSites ?? []).SequenceEqual(other.BlockedSites ?? [], StringComparer.Ordinal);
+}
 internal sealed record BlockedCategories(bool Social, bool Games, bool Adult)
 {
     public int Mask => (Social ? 1 : 0) | (Games ? 2 : 0) | (Adult ? 4 : 0);

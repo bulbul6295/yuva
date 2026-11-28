@@ -2,13 +2,14 @@
 <html lang="tr">
   <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="theme-color" content="#f7f6ef">
     <meta name="description" content="Yuva ebeveyn panelinden aile cihazlarını ve ders sorularını yönetin.">
     <title>Yuva · Ebeveyn paneli</title>
   </head>
   <body>
-    <main id="auth-screen" class="auth-layout">
+    <div id="initial-screen" class="initial-screen" role="status">Oturum kontrol ediliyor…</div>
+    <main id="auth-screen" class="auth-layout" hidden>
       <aside class="auth-illustration" aria-label="Yuva">
         <div class="brand brand-light"><span data-icon="nest" class="brand-mark" aria-hidden="true"></span><span>Yuva</span></div>
         <div class="auth-lead">
@@ -78,13 +79,15 @@
               <div class="section-heading"><h2 id="controls-title">Cihaz kontrolleri</h2></div>
               <p id="device-offline-copy" class="help-text device-offline-copy" hidden></p>
               <p id="quiz-grade" class="help-text"></p>
+              <p id="direct-lock-help" class="help-text" hidden>Bilgisayarı kilitle komutu için Windows’taki Yuva uygulamasını güncelle.</p>
               <div class="action-grid" id="action-grid">
                 <button class="action-card" type="button" data-command="lock"><span class="action-icon" data-icon="lock" aria-hidden="true"></span><span class="action-label">Ders arası başlat</span><span class="action-arrow" data-icon="arrow" aria-hidden="true"></span></button>
+                <button class="action-card" type="button" data-command="lock_device"><span class="action-icon" data-icon="lock" aria-hidden="true"></span><span class="action-label">Bilgisayarı kilitle</span><span class="action-arrow" data-icon="arrow" aria-hidden="true"></span></button>
                 <button class="action-card" type="button" data-command="unlock"><span class="action-icon" data-icon="unlock" aria-hidden="true"></span><span class="action-label">Kilidi aç</span><span class="action-arrow" data-icon="arrow" aria-hidden="true"></span></button>
                 <button class="action-card" type="button" data-command="message"><span class="action-icon" data-icon="message" aria-hidden="true"></span><span class="action-label">Mesaj gönder</span><span class="action-arrow" data-icon="arrow" aria-hidden="true"></span></button>
                 <button class="action-card" type="button" data-command="screenshot"><span class="action-icon" data-icon="image" aria-hidden="true"></span><span class="action-label">Ekran görüntüsü iste</span><span class="action-arrow" data-icon="arrow" aria-hidden="true"></span></button>
                 <button class="action-card" type="button" data-command="history"><span class="action-icon" data-icon="history" aria-hidden="true"></span><span class="action-label">Tarayıcı geçmişi</span><span class="action-arrow" data-icon="arrow" aria-hidden="true"></span></button>
-                <button class="action-card" type="button" data-command="files"><span class="action-icon" data-icon="folder" aria-hidden="true"></span><span class="action-label">Dosya listesi</span><span class="action-arrow" data-icon="arrow" aria-hidden="true"></span></button>
+                <button class="action-card" type="button" data-command="files"><span class="action-icon" data-icon="folder" aria-hidden="true"></span><span class="action-label">Dosya yöneticisi</span><span class="action-arrow" data-icon="arrow" aria-hidden="true"></span></button>
               </div>
             </section>
 
@@ -106,9 +109,9 @@
               <button class="button primary" id="add-question" type="button"><span data-icon="plus" aria-hidden="true"></span>Soru ekle</button>
             </div>
             <p id="question-empty" class="empty-line">Henüz soru yok.</p>
-            <div class="table-scroller"><table id="question-table" hidden>
-              <thead><tr><th scope="col">Soru</th><th scope="col">Sınıf</th><th scope="col">Ders</th><th scope="col">Doğru cevap</th><th scope="col"><span class="visually-hidden">İşlemler</span></th></tr></thead>
-              <tbody id="question-list"></tbody>
+            <div class="table-scroller"><table id="question-table" role="table" hidden>
+              <thead role="rowgroup"><tr role="row"><th scope="col" role="columnheader">Soru</th><th scope="col" role="columnheader">Sınıf</th><th scope="col" role="columnheader">Ders</th><th scope="col" role="columnheader">Doğru cevap</th><th scope="col" role="columnheader"><span class="visually-hidden">İşlemler</span></th></tr></thead>
+              <tbody id="question-list" role="rowgroup"></tbody>
             </table></div>
           </div>
         </section>
@@ -127,14 +130,31 @@
               </div>
               <fieldset class="surface settings-card">
                 <legend class="visually-hidden">Site kategorileri</legend>
-                <h2>Site kategorileri</h2>
-                <p class="help-text">Cihazda site filtresini etkinleştirip aşağıdaki kategorileri seç.</p>
+                <div class="section-heading filter-heading"><h2>Site kategorileri</h2><span id="filter-status" class="status-chip" role="status">Filtre durumu bekleniyor</span></div>
+                <p id="filter-settings-status" class="help-text"></p>
+                <p id="filter-status-copy" class="help-text"></p>
+                <div class="filter-control">
+                  <div><strong id="filter-control-title">Site filtresi</strong><p id="filter-control-copy" class="help-text"></p></div>
+                  <button id="filter-toggle" class="filter-switch" type="button" role="switch" aria-checked="true" aria-labelledby="filter-control-title" aria-describedby="filter-control-copy" disabled>
+                    <span class="filter-switch-track" aria-hidden="true"></span><span id="filter-toggle-value">Açık</span>
+                  </button>
+                </div>
                 <div class="category-grid">
                   <label class="category"><span data-icon="people" aria-hidden="true"></span><input type="checkbox" name="social"><strong>Sosyal medya</strong><small>Sosyal ağ ve paylaşım siteleri</small></label>
                   <label class="category"><span data-icon="game" aria-hidden="true"></span><input type="checkbox" name="games"><strong>Oyun siteleri</strong><small>Oyun platformları ve mağazaları</small></label>
                   <label class="category"><span data-icon="shield" aria-hidden="true"></span><input type="checkbox" name="adult"><strong>Yetişkin içerik</strong><small>Bilinen yetişkin içerik siteleri</small></label>
                 </div>
               </fieldset>
+              <div class="surface settings-card">
+                <h2>Ek siteler</h2>
+                <p id="blocked-site-help" class="help-text">En fazla 20 site ekleyebilirsin. Bir bağlantı girersen yalnızca alan adı kaydedilir.</p>
+                <div class="blocked-site-entry">
+                  <label>Alan adı veya bağlantı<input id="blocked-site-input" type="text" inputmode="url" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="2048" placeholder="ornek.com" aria-describedby="blocked-site-help"></label>
+                  <button id="add-blocked-site" class="button secondary" type="button"><span data-icon="plus" aria-hidden="true"></span>Site ekle</button>
+                </div>
+                <p id="blocked-site-feedback" class="help-text blocked-site-feedback" role="status" hidden></p>
+                <ul id="blocked-sites-list" aria-label="Eklenecek alan adları" class="blocked-sites-list" hidden></ul>
+              </div>
               <div><button class="button primary" type="submit">Ayarları kaydet</button></div>
             </form>
             <div class="surface settings-card device-management">
@@ -174,10 +194,10 @@
         <label>Soru<textarea name="text" rows="3" maxlength="500" required></textarea></label>
         <fieldset class="answers">
           <legend>Şıklar ve doğru cevap</legend>
-          <div class="answer-row"><input type="radio" name="correct" value="0" aria-label="Doğru cevap A" required><label for="answer-a">A</label><input type="text" id="answer-a" name="option-a" aria-label="A şıkkı" maxlength="180" required></div>
-          <div class="answer-row"><input type="radio" name="correct" value="1" aria-label="Doğru cevap B" required><label for="answer-b">B</label><input type="text" id="answer-b" name="option-b" aria-label="B şıkkı" maxlength="180" required></div>
-          <div class="answer-row"><input type="radio" name="correct" value="2" aria-label="Doğru cevap C" required><label for="answer-c">C</label><input type="text" id="answer-c" name="option-c" aria-label="C şıkkı" maxlength="180" placeholder="İsteğe bağlı"></div>
-          <div class="answer-row"><input type="radio" name="correct" value="3" aria-label="Doğru cevap D" required><label for="answer-d">D</label><input type="text" id="answer-d" name="option-d" aria-label="D şıkkı" maxlength="180" placeholder="İsteğe bağlı"></div>
+          <div class="answer-row"><label class="answer-choice"><input type="radio" name="correct" value="0" aria-label="Doğru cevap A" required><span aria-hidden="true">A</span></label><input type="text" id="answer-a" name="option-a" aria-label="A şıkkı" maxlength="180" required></div>
+          <div class="answer-row"><label class="answer-choice"><input type="radio" name="correct" value="1" aria-label="Doğru cevap B" required><span aria-hidden="true">B</span></label><input type="text" id="answer-b" name="option-b" aria-label="B şıkkı" maxlength="180" required></div>
+          <div class="answer-row"><label class="answer-choice"><input type="radio" name="correct" value="2" aria-label="Doğru cevap C" required><span aria-hidden="true">C</span></label><input type="text" id="answer-c" name="option-c" aria-label="C şıkkı" maxlength="180" placeholder="İsteğe bağlı"></div>
+          <div class="answer-row"><label class="answer-choice"><input type="radio" name="correct" value="3" aria-label="Doğru cevap D" required><span aria-hidden="true">D</span></label><input type="text" id="answer-d" name="option-d" aria-label="D şıkkı" maxlength="180" placeholder="İsteğe bağlı"></div>
         </fieldset>
         <p class="error" role="alert" hidden></p>
         <div class="dialog-actions"><button class="button secondary" type="button" data-close>Vazgeç</button><button class="button primary" type="submit">Kaydet</button></div>

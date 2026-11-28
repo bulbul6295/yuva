@@ -24,9 +24,9 @@ internal sealed class QuizWindow : Form
     public event Action<bool>? Answer;
     public event Action? ParentRequested;
 
-    public QuizWindow(QuizQuestion? question)
+    public QuizWindow(QuizQuestion? question, bool parentLock = false)
     {
-        Text = question is null ? "Yuva günlük süre" : "Yuva öğrenme arası";
+        Text = parentLock ? "Yuva ebeveyn kilidi" : question is null ? "Yuva günlük süre" : "Yuva öğrenme arası";
         BackColor = Background;
         ForeColor = Ink;
         AutoScaleMode = AutoScaleMode.Dpi;
@@ -51,19 +51,21 @@ internal sealed class QuizWindow : Form
         };
         var accent = question is null ? Amber : Mint;
         var header = new TableLayoutPanel { AutoSize = true, ColumnCount = 2, RowCount = 1, BackColor = Card };
-        var mark = new ActivityMark(question is null, accent) { TabStop = false };
-        var heading = Copy(question is null ? "Günlük kullanım" : "Öğrenme arası", 13, accent, bold: true);
+        var mark = new ActivityMark(question is null, parentLock, accent) { TabStop = false };
+        var heading = Copy(parentLock ? "Ebeveyn kilidi" : question is null ? "Günlük kullanım" : "Öğrenme arası", 13, accent, bold: true);
         heading.Anchor = AnchorStyles.Left;
         header.Controls.Add(mark, 0, 0);
         header.Controls.Add(heading, 1, 0);
-        var prompt = Copy(question?.Text ?? "Bugünkü süren doldu.", question?.Text.Length > 180 ? 23 : 29, Ink, bold: true);
+        var prompt = Copy(question?.Text ?? (parentLock ? "Bilgisayar kilitlendi." : "Bugünkü süren doldu."),
+            question?.Text.Length > 180 ? 23 : 29, Ink, bold: true);
         var displayFont = prompt.Font;
         var compactFont = new Font("Segoe UI", 21, FontStyle.Bold);
         Disposed += (_, _) => { displayFont.Dispose(); compactFont.Dispose(); };
         body.Controls.AddRange([header, prompt]);
 
         var note = question is null
-            ? Copy("Yarın yeniden kullanabilirsin. Ebeveynin isterse erişimi bugün açabilir.", 16, Muted) : null;
+            ? Copy(parentLock ? "Ebeveynin erişimi yeniden açabilir."
+                : "Yarın yeniden kullanabilirsin. Ebeveynin isterse erişimi bugün açabilir.", 16, Muted) : null;
         var options = question is null ? null : new Panel { BackColor = Card, TabIndex = 0 };
         var answers = (question?.Options ?? []).Select((option, index) => new OptionButton(option, index)).ToArray();
         var send = question is null ? null : ActionButton("Gönder", primary: true);
@@ -325,7 +327,7 @@ internal sealed class QuizWindow : Form
         private int Px(int pixels) => ScalePixels(pixels, DeviceDpi);
     }
 
-    private sealed class ActivityMark(bool timer, Color accent) : Control
+    private sealed class ActivityMark(bool timer, bool parentLock, Color accent) : Control
     {
         protected override void OnPaint(PaintEventArgs e)
         {
@@ -336,7 +338,15 @@ internal sealed class QuizWindow : Form
             using var background = new SolidBrush(timer ? Color.FromArgb(70, 58, 42) : Color.FromArgb(53, 72, 65));
             graphics.FillRoundedRectangle(background, new Rectangle(0, 0, 42, 42), new Size(12, 12));
             using var stroke = new Pen(accent, 1.7f) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round };
-            if (timer)
+            if (parentLock)
+            {
+                graphics.DrawRoundedRectangle(stroke, new Rectangle(12, 19, 18, 12), new Size(3, 3));
+                graphics.DrawArc(stroke, 16, 11, 10, 12, 180, 180);
+                graphics.DrawLine(stroke, 16, 17, 16, 19);
+                graphics.DrawLine(stroke, 26, 17, 26, 19);
+                graphics.DrawLine(stroke, 21, 24, 21, 26);
+            }
+            else if (timer)
             {
                 graphics.DrawEllipse(stroke, 11, 11, 20, 20);
                 graphics.DrawLines(stroke, [new Point(21, 15), new Point(21, 21), new Point(25, 23)]);

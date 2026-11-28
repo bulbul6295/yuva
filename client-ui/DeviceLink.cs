@@ -4,7 +4,10 @@ using System.Text.Json;
 
 namespace Yuva;
 
-internal sealed class DeviceLink(LocalStore store, Firebase cloud, CancellationToken lifetime)
+internal sealed record DeviceCommand(string Type, string? Message, string? FileAction, string? EntryId);
+
+internal sealed class DeviceLink(LocalStore store, Firebase cloud, CancellationToken lifetime,
+    Func<bool>? filterActive = null, Func<string>? filterPhase = null, Func<int>? fileScopeVersion = null)
 {
     private DeviceState Local => store.State;
     private string Device => $"devices/{Local.DeviceId}";
@@ -13,14 +16,14 @@ internal sealed class DeviceLink(LocalStore store, Firebase cloud, CancellationT
     private readonly SemaphoreSlim resultGate = new(1, 1);
     private readonly SemaphoreSlim eventGate = new(1, 1);
     private readonly Dictionary<string, string> recentResults = [];
-    private readonly Dictionary<string, (string Type, string Data)> pendingResults = [];
+    private readonly Dictionary<string, (string Type, string Data, int? FileScopeVersion)> pendingResults = [];
     private QuizQuestion[] cachedQuestions = [];
     private int cachedGrade;
 
     public event Action<string>? ConnectionChanged;
     public event Action? LocalChanged;
     public event Func<Task>? SettingsChanged;
-    public event Func<string, string, string?, Task<string?>>? Command;
+    public event Func<string, DeviceCommand, Task<string?>>? Command;
     public event Func<Task>? Revoked;
 
     public async Task ConnectAsync()
@@ -181,7 +184,7 @@ internal sealed class DeviceLink(LocalStore store, Firebase cloud, CancellationT
         var settings = data.ValueKind == JsonValueKind.Object
             ? data.Deserialize<DeviceSettings>(Firebase.JsonOptions) ?? new() : new();
         ConnectionChanged?.Invoke("Ebeveyn hesabına bağlı");
-        if (settings == Local.Settings)
+        if (settings.SamePolicyAs(Local.Settings))
             return;
         Local.Settings = settings;
         store.Save();
@@ -225,10 +228,10 @@ internal sealed class DeviceLink(LocalStore store, Firebase cloud, CancellationT
                 Local.HandledCommands = Local.HandledCommands.Append(id).TakeLast(64).ToArray();
                 store.Save();
             }
-            var message = command.TryGetProperty("message", out var value) ? value.GetString() : null;
-            var result = await Command.Invoke(id, type, message);
+            var fileVersion = type == "files" ? fileScopeVersion?.Invoke() : null;
+            var result = await Command.Invoke(id, new DeviceCommand(type, ReadString("message"), ReadString("fileAction"), ReadString("entryId")));
             if (result is not null)
-                pendingResults[id] = (type, result);
+                pendingResults[id] = (type, result, fileVersion);
         }
         if (lifetime.IsCancellationRequested)
             return;
@@ -238,13 +241,18 @@ internal sealed class DeviceLink(LocalStore store, Firebase cloud, CancellationT
             await resultGate.WaitAsync(lifetime);
             try
             {
-                await cloud.PatchAsync(new Dictionary<string, object?>
+                if (pending.Type == "files" && pending.FileScopeVersion != fileScopeVersion?.Invoke())
+                    await DeleteCommandAsync(id, lifetime);
+                else
                 {
-                    [$"{Device}/results/{pending.Type}"] = new { requestId = id, createdAt = Firebase.Timestamp, pending.Data },
-                    [$"{Device}/commands/{id}"] = null
-                }, lifetime);
-                recentResults[pending.Type] = id;
-                _ = ExpireResultAsync(pending.Type, id);
+                    await cloud.PatchAsync(new Dictionary<string, object?>
+                    {
+                        [$"{Device}/results/{pending.Type}"] = new { requestId = id, createdAt = Firebase.Timestamp, pending.Data },
+                        [$"{Device}/commands/{id}"] = null
+                    }, lifetime);
+                    recentResults[pending.Type] = id;
+                    _ = ExpireResultAsync(pending.Type, id);
+                }
             }
             catch (FirebaseError ex) when (ex.Status == HttpStatusCode.Unauthorized)
             {
@@ -255,6 +263,9 @@ internal sealed class DeviceLink(LocalStore store, Firebase cloud, CancellationT
         else
             await DeleteCommandAsync(id, lifetime);
         pendingResults.Remove(id);
+
+        string? ReadString(string key) => command.TryGetProperty(key, out var value) && value.ValueKind == JsonValueKind.String
+            ? value.GetString() : null;
     }
 
     private async Task DeleteCommandAsync(string id, CancellationToken ct)
@@ -300,6 +311,19 @@ internal sealed class DeviceLink(LocalStore store, Firebase cloud, CancellationT
         catch (FirebaseError ex) when (ex.Status == HttpStatusCode.Unauthorized) { }
     }
 
+    public async Task ClearFileResultAsync(CancellationToken ct)
+    {
+        if (Local.ParentId is null)
+            return;
+        await resultGate.WaitAsync(ct);
+        try
+        {
+            await DeleteResultAsync("files", ct);
+            recentResults.Remove("files");
+        }
+        finally { resultGate.Release(); }
+    }
+
     public async Task RetireCommandsAsync(CancellationToken ct)
     {
         var commands = await cloud.GetAsync($"{Device}/commands", ct);
@@ -322,10 +346,16 @@ internal sealed class DeviceLink(LocalStore store, Firebase cloud, CancellationT
         await stateGate.WaitAsync(ct);
         try
         {
+            var active = Local.Status == "active" && filterActive?.Invoke() == true;
             var state = new
             {
                 Local.Status,
                 Local.Locked,
+                supportsDeviceLock = true,
+                filterMode = "pac",
+                siteFilterControl = true,
+                filterActive = active,
+                filterPhase = Local.Status == "active" && !active ? filterPhase?.Invoke() : null,
                 usedMinutesToday = Math.Clamp(Local.UsedSeconds / 60, 0, 1440),
                 reportsPresence = true,
                 updatedAt = Firebase.Timestamp

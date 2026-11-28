@@ -1,24 +1,49 @@
-function table(headers, rows) {
+export function tableCell(value, label) {
+  const cell = document.createElement('td');
+  cell.setAttribute('role', 'cell');
+  if (label) {
+    const hint = document.createElement('span');
+    hint.className = 'mobile-cell-label';
+    hint.setAttribute('aria-hidden', 'true');
+    hint.textContent = label;
+    cell.append(hint);
+  }
+  const valueText = document.createElement('span');
+  if (value instanceof Node) valueText.append(value);
+  else valueText.textContent = value;
+  cell.append(valueText);
+  return cell;
+}
+
+export function table(headers, rows, className = '') {
   const scroller = document.createElement('div');
   scroller.className = 'table-scroller';
   const resultTable = document.createElement('table');
-  const header = resultTable.createTHead().insertRow();
+  resultTable.className = ['result-table', className].filter(Boolean).join(' ');
+  resultTable.setAttribute('role', 'table');
+  const head = resultTable.createTHead();
+  head.setAttribute('role', 'rowgroup');
+  const header = head.insertRow();
+  header.setAttribute('role', 'row');
   for (const label of headers) {
     const column = document.createElement('th');
     column.scope = 'col';
+    column.setAttribute('role', 'columnheader');
     column.textContent = label;
     header.append(column);
   }
   const body = resultTable.createTBody();
+  body.setAttribute('role', 'rowgroup');
   for (const row of rows) {
     const item = body.insertRow();
-    for (const value of row) item.insertCell().textContent = value;
+    item.setAttribute('role', 'row');
+    item.append(...row.map((value, index) => tableCell(value, headers[index])));
   }
   scroller.append(resultTable);
   return scroller;
 }
 
-function formatDate(formatter, timestamp) {
+export function formatDate(formatter, timestamp) {
   return Number.isFinite(timestamp) && Math.abs(timestamp) <= 8640000000000000
     ? formatter.format(timestamp) : '—';
 }

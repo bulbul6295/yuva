@@ -4,7 +4,7 @@ Yuva, Windows x64 bilgisayarlarda günlük kullanım süresi ve kısa ders tekra
 
 | Klasör | İçerik |
 | --- | --- |
-| `client-core` | C++ eşleştirme kodu, watchdog, GDI tek kare, Chromium geçmişi, dosya meta verileri ve WFP |
+| `client-core` | C++ eşleştirme kodu, watchdog, GDI tek kare, Chromium geçmişi ve dosya meta verileri |
 | `client-ui` | C# WinForms kurulum, bildirim alanı, günlük süre ekranı, quiz ve Firebase REST istemcisi |
 | `panel` | Firebase SDK kullanan responsive ebeveyn paneli |
 | `firebase` | Realtime Database kuralları, emülatör ayarları ve izolasyon testleri |
@@ -34,30 +34,42 @@ Windows 10/11 x64, .NET 10 SDK, Visual Studio C++ masaüstü araçları ve Windo
    .\Build-Windows.ps1
    ```
 
-4. `dist\windows\Yuva.exe` dosyasını izlemek istediğiniz Windows hesabında, paket dosyalarıyla aynı klasörden açın. Ekrandaki kurulumu onaylayın ve yerel ebeveyn parolasını belirleyin. Yuva'yı bildirim alanından açın. Paneldeki **Cihaz eşleştir** penceresinde 15 dakikalık kodu elle girin veya QR kodunu telefon kamerasından ya da bir görselden tarayın.
+4. `dist\windows\Yuva.exe` dosyasını yönetmek istediğiniz Windows hesabında, paket dosyalarıyla aynı klasörden açın. Ekrandaki kurulumu onaylayın, yerel ebeveyn parolasını belirleyin ve kullanacağınız izinleri seçin. Yuva'yı bildirim alanından açın. Paneldeki **Cihaz eşleştir** penceresinde 15 dakikalık kodu elle girin veya QR kodunu telefon kamerasından ya da bir görselden tarayın.
+
+### Var olan kurulumu güncelleme
+
+Yuva’yı **Ebeveyn seçenekleri → Durdur** ile kapatın. Güvendiğiniz güncel paketi açın ve paket klasöründe şu PowerShell komutunu çalıştırın.
+
+```powershell
+.\Update-Yuva.ps1 -Sha256 ((Get-Content -LiteralPath .\Yuva.sha256 -Raw).Trim())
+```
+
+Betik yeni `Yuva.exe` dosyasını aynı Windows hesabının mevcut kurulumuna geçirir. Eşleştirme, parola ve cihaz ayarları korunur. Paketten `Yuva.exe` dosyasını tekrar açın ve yerel ebeveyn parolasıyla Yuva’yı başlatın.
 
 QR taraması ebeveyn panelinde başlatılır. Görüntü tarayıcıda işlenir ve bulunan kod, onay için eşleştirme alanına doldurulur.
 
-Yuva yalnız kurulumun onaylandığı Windows hesabıyla başlar. Bir cihazın sınıfını ayarlayıp o sınıfa soru ekledikten sonra panelde **Kilitle** komutu bir öğrenme arası açar. Doğru cevap erişimi açar. Günlük süre dolunca **Bugünkü süren doldu** ekranı açılır. Ebeveyn erişimi o gün için açabilir. Yeni yerel takvim gününde günlük kilit kendiliğinden kalkar. Sayaç, Windows oturumu açıkken ve son beş dakika içinde giriş etkinliği varken ilerler.
+Yuva yalnız kurulumun onaylandığı Windows hesabıyla başlar. **Ders arası başlat**, cihazın sınıfına uygun bir soru açar. Doğru cevap erişimi açar. **Bilgisayarı kilitle** seçili cihazda ebeveyn kilidini açar. Erişimi paneldeki **Kilidi aç** düğmesiyle veya cihazdaki ebeveyn parolasıyla geri verebilirsiniz.
+
+Sayaç, Windows oturumu açıkken ve son beş dakika içinde giriş etkinliği varken ilerler. Günlük sınırın %80'i kullanıldığında çocuk kalan süreyi gösteren bir uyarı alır ve çalışmaya devam edebilir. Günlük süre dolunca **Bugünkü süren doldu** ekranı açılır. Ebeveyn aynı gün erişimi açabilir. Yeni yerel takvim gününde günlük kilit kendiliğinden kalkar.
 
 ## Cihaz izinleri ve durdurma
 
-- **Ebeveyn seçenekleri** yerel parolayla açılır. Tek kare ve yakın geçmiş izinleri başlangıçta kapalıdır. Dosya listesi için bir yerel klasör seçmek gerekir. İstekler bildirim alanında görünür.
+- **Ebeveyn seçenekleri** yerel parolayla açılır. Tek kare ve yakın geçmiş için kurulumda veya cihazda ayrı ayrı izin verilebilir. İstekler bildirim alanında görünür.
+- **Dosya yöneticisi** için kurulumda veya Windows’taki ebeveyn seçeneklerinde bir klasör seçin. Panel, bu klasörün içini ve alt klasörlerini gösterir. Desteklenen metin dosyaları için boyutu sınırlı bir önizleme açılabilir.
+- **Mesaj gönder**, ebeveynin yazdığı metni açık Windows oturumunda kapatılabilir bir Yuva penceresinde gösterir. Teslim edildiğinde paneldeki **Son etkinlikler** bölümünde görünür.
 - Ekran görüntüsü en fazla 120 KB JPEG olarak bir kez hazırlanır. Panel görüntülediğinde veya cihaz beş dakika sonunda sonucu temizler. Beş dakikadan eski bir sonuç, cihaz ağ dışındayken de Firebase kurallarından okunamaz. Geçmiş ve dosya listesi de geçici sonuç kullanır.
 - **Durdur** başlangıç kaydını kaldırır, kilidi açar ve istemciyle watchdog'u kapatır. Bunun ardından ebeveyn parolasıyla `%APPDATA%\Yuva\app\Yuva.exe` yeniden başlatılabilir. **Kaldır** yerel uygulama dosyalarıyla ayarları da temizler. Panel, cihaz kaldırmayı bildirdiğinde eşleştirme kaydını kapatır. Durmuş veya çevrimdışı bir cihazın uzaktan komutu alması için istemcinin çalışıp bağlanması gerekir. Yerel durdurma ve kaldırma ağ olmadan çalışır.
 - Paket içindeki `Yuva.exe`, mevcut kurulumu açabilir. İstemci çalışırken her 30 saniyede bir bağlantı bildirimi gönderir. Son bildirimden 90 saniye sonra panel cihazı çevrimdışı gösterir.
 - **Windows oturumu açıldığında Yuva’yı başlat** seçeneği kurulumda ve yerel **Ebeveyn seçenekleri** ekranında bulunur. Watchdog kapatıldığında açık istemci çalışmaya devam eder. Ebeveyn istemciyi durdurabilir veya watchdog kapalıyken kaldırabilir.
 - Quiz ve günlük süre ekranı Windows kullanıcı oturumunda tam ekran çalışır. Windows güvenli oturum açma ekranı ve sistem kurtarma kısayolları Windows'un denetimindedir.
 
-## WFP site filtresi
+## Windows site filtresi
 
-Site filtresi için paketle gelen `Yuva.Filter.exe` bileşenini güvenilir bir derlemeden yönetici olarak hazırlayın. `dist\windows\Set-WfpHelper.ps1` bileşeni `%ProgramFiles%\Yuva` altında yönetici yazma izinli dizine kurar. Güvendiğiniz SHA-256 değeriyle çalıştırın.
+Panelde **Cihaz ayarları** içinden bir kategori veya **Ek siteler** listesinden en fazla 20 alan adı kaydedin. Windows’ta panelden filtre yönetimine kurulum sırasında izin verebilir veya Yuva’nın **Site filtresi** menüsünden yerel ebeveyn parolasıyla onaylayabilirsiniz. Ardından **Cihaz ayarları** içindeki **Site filtresi** anahtarıyla filtreyi açıp kapatın. Anahtar, kategori ve site listesini korur. Windows’un bildirdiği uygulama durumu panelde ayrıca görünür.
 
-```powershell
-.\Set-WfpHelper.ps1 -Source .\Yuva.Filter.exe -Sha256 '<güvenilen SHA-256 değeri>'
-```
+Filtre, Windows’un sistem proxy ayarını kullanan Chrome ve Edge gibi tarayıcılarda seçili alan adlarını ve alt alan adlarını engeller. Tarayıcıdaki bir site için `ornek.com` yazmak `www.ornek.com` adresini de kapsar. Yuva, bu Windows hesabında yerel bir proxy otomatik yapılandırma dosyası (PAC) sunar ve HTTPS trafiğini çözmez. Windows’ta başka bir proxy veya yönetilen yapılandırma etkinse Yuva mevcut ayarı korur.
 
-Yuva'da **Ebeveyn seçenekleri → Site filtresini başlat** düğmesini kullanın ve Windows yönetici iznini onaylayın. Paneldeki kategori seçimi, etkin yardımcıya iletilir. WFP bu bilgisayardaki IPv4/IPv6 web bağlantıları için kategori listelerinin DNS ile çözülen IP adreslerini kullanır. Paylaşılan bir IP üzerindeki farklı siteler de etkilenebilir. VPN, proxy ve DNS değişiklikleri filtre kapsamını etkileyebilir. İstemci durduğunda dinamik WFP kuralları kapanır. Yönetici bileşeninin dosyalarını kaldırmak için aynı betiği yönetici olarak `-Remove` ile çalıştırın.
+Yuva ebeveyn onayını bu Windows hesabında hatırlar. Panel anahtarı açıkken, kurallar değiştiğinde veya uygulama yeniden başladığında filtreyi otomatik uygular. Anahtar kapatılırsa, son kural kaldırılırsa veya uygulama kapatılırsa önceki Windows proxy ayarı geri yüklenir. Windows’taki **Site filtresi → Filtre iznini kaldır** panelin filtreyi yeniden açma yetkisini kaldırır.
 
 ## Kendi Firebase projeniz
 

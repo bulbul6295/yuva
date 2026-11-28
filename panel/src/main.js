@@ -3,16 +3,19 @@ import '@fontsource-variable/fraunces';
 import './styles.css';
 import { createUserWithEmailAndPassword, onAuthStateChanged, signInWithEmailAndPassword, signOut } from 'firebase/auth';
 import { get, limitToLast, onValue, orderByChild, push, query, ref, runTransaction, serverTimestamp, set, update } from 'firebase/database';
+import { blockedSiteLimit, normalizeBlockedHostname } from './blocked-sites.js';
+import { renderFileResult } from './file-manager.js';
 import { connectYuva } from './firebase.js';
 import { renderIcon } from './icons.js';
 import { normalizePairingCode } from './pairing-code.js';
 import { bindPairingScanner } from './pairing-scan.js';
 import { devicePresence, presenceTimeoutMs } from './presence.js';
-import { displayResult } from './results.js';
+import { displayResult, tableCell } from './results.js';
 
 const $ = (selector, scope = document) => scope.querySelector(selector);
 const $$ = (selector, scope = document) => [...scope.querySelectorAll(selector)];
 const getDialog = (name) => $(`#${name}-dialog`);
+const pointerIsCoarse = window.matchMedia('(pointer: coarse)');
 const dateTime = new Intl.DateTimeFormat('tr-TR', { dateStyle: 'short', timeStyle: 'short' });
 const defaultSettings = { grade: 1, dailyLimitMinutes: 0, blockedCategories: { social: false, games: false, adult: false } };
 const pages = {
@@ -21,14 +24,30 @@ const pages = {
   ayarlar: ['Cihaz ayarları', 'Sınıf düzeyini, günlük süreyi ve site kategorilerini belirle.'],
 };
 const activity = {
-  locked: ['Ders arası başladı', 'lock'], unlocked: ['Kilit açıldı', 'unlock'],
+  locked: ['Kilit ekranı açıldı', 'lock'], unlocked: ['Kilit açıldı', 'unlock'],
   quiz_correct: ['Doğru cevap verildi', 'check'], quiz_incorrect: ['Bir cevap denendi', 'book'],
   started: ['Yuva çalışmaya başladı', 'monitor'], stopped: ['Yuva durduruldu', 'monitor'],
   removed: ['Yuva kaldırıldı', 'monitor'], message: ['Mesaj gösterildi', 'message'],
   screenshot: ['Ekran görüntüsü hazırlandı', 'image'], history: ['Tarayıcı geçmişi hazırlandı', 'history'],
-  files: ['Dosya listesi hazırlandı', 'folder'], error: ['İşlem tamamlanamadı', 'info'],
+  files: ['Dosya isteği tamamlandı', 'folder'], error: ['İşlem tamamlanamadı', 'info'],
 };
-const resultTitles = { screenshot: 'Ekran görüntüsü', history: 'Tarayıcı geçmişi', files: 'Dosya listesi' };
+const resultTitles = { screenshot: 'Ekran görüntüsü', history: 'Tarayıcı geçmişi', files: 'Dosya yöneticisi' };
+const resultLifetime = 300000;
+const commandNotices = {
+  lock: 'Ders arası isteği cihaza gönderildi.',
+  lock_device: 'Bilgisayarı kilitleme isteği cihaza gönderildi.',
+  unlock: 'Kilidi açma isteği cihaza gönderildi.',
+};
+const filterPhases = {
+  waiting_rules: ['pending', 'Kural bekleniyor', 'Filtreyi kullanmak için bir site ya da kategori seçip ayarları kaydet.'],
+  needs_approval: ['closed', 'Ebeveyn onayı gerekli', 'Windows’ta Yuva’yı aç. Site filtresi düğmesine bas ve ebeveyn parolasıyla onayla.'],
+  starting: ['pending', 'Filtre başlatılıyor', 'Windows’ta site filtresinin etkinleşmesi bekleniyor.'],
+  proxy_conflict: ['closed', 'Başka bir proxy etkin', 'Yuva, Windows’taki mevcut proxy veya ağ ayarını korudu.'],
+  managed_proxy: ['closed', 'Proxy ayarı yönetiliyor', 'Windows proxy ayarı bir ilkeyle yönetiliyor.'],
+  start_failed: ['error', 'Filtre başlatılamadı', 'Ayrıntıyı Windows’ta Yuva → Site filtresi bölümünden kontrol et.'],
+  restore_failed: ['error', 'Proxy ayarı geri yüklenemedi', 'Ayrıntıyı Windows’ta Yuva → Site filtresi bölümünden kontrol et.'],
+  disabled_by_parent: ['closed', 'Panelden kapatıldı', 'Kaydedilen kurallar burada duruyor.'],
+};
 const invalidCredentials = new Set(['auth/invalid-credential', 'auth/user-not-found', 'auth/wrong-password']);
 const errors = {
   'auth/email-already-in-use': 'Bu e-posta zaten bir hesaba bağlı. Giriş yapmayı dene.',
@@ -44,7 +63,8 @@ const errors = {
 const model = {
   user: null, userEpoch: 0, authMode: 'login', online: false, serverOffset: 0,
   page: 'cihazlar', ids: [], names: new Map(), selected: '', identity: null,
-  settings: null, settingsSaved: false, settingsDirty: false, state: null, selectionEpoch: 0,
+  settings: null, settingsSaved: false, settingsDirty: false, blockedSitesDraft: [], state: null, selectionEpoch: 0,
+  pendingDefaultSettings: new Set(), pendingFilterToggles: new Set(), fileCancellations: new Map(),
   deviceListLoaded: false, revoking: new Set(), pendingRemovals: new Map(), questions: {}, questionsLoaded: false,
   accountSubscriptions: [], selectionSubscriptions: [], eventSubscription: null, resultSession: null, presenceTimer: null,
 };
@@ -57,6 +77,8 @@ try {
 } catch {
   setError($('#auth-form'), 'Firebase ayarlarını kontrol et. Bağlantı başlatılamadı.');
   $('#auth-submit').disabled = true;
+  $('#initial-screen').hidden = true;
+  $('#auth-screen').hidden = false;
 }
 
 function databaseRef(path) {
@@ -72,6 +94,19 @@ function element(tag, text, className) {
   if (text !== undefined) node.textContent = text;
   if (className) node.className = className;
   return node;
+}
+
+function syncDialogViewport(dialog = $('dialog[open]')) {
+  const viewport = window.visualViewport;
+  if (!dialog || !viewport) return;
+  const atDefaultScale = Math.abs(viewport.scale - 1) < .01;
+  dialog.style.setProperty('--dialog-viewport-top', atDefaultScale ? `${viewport.offsetTop}px` : '');
+  dialog.style.setProperty('--dialog-viewport-height', atDefaultScale ? `${viewport.height}px` : '');
+}
+
+function openDialog(dialog) {
+  syncDialogViewport(dialog);
+  dialog.showModal();
 }
 
 function notice(text = '', tone = 'success') {
@@ -161,6 +196,7 @@ function changeAccount(user) {
   renderQuestions();
   $('#auth-screen').hidden = Boolean(user);
   $('#app-screen').hidden = !user;
+  $('#initial-screen').hidden = true;
   if (!user) {
     $('#auth-form').reset();
     setAuthMode('login');
@@ -174,7 +210,7 @@ function changeAccount(user) {
   model.accountSubscriptions.push(
     subscribe(`parents/${user.uid}/deviceIds`, (ids) => {
       model.deviceListLoaded = true;
-      model.ids = Object.keys(ids || {}).filter((id) => ids[id] === true);
+      model.ids = Object.keys(ids || {}).filter((id) => ids[id] === true).sort();
       selectDevice(model.ids.includes(model.selected) ? model.selected : (model.ids[0] || ''));
       renderDevicePicker();
       for (const id of model.ids) {
@@ -253,11 +289,14 @@ function selectDevice(id) {
       model.settingsSaved = Boolean(settings);
       if (!model.settingsDirty) syncSettings();
       renderDevice();
+      initializeMissingSettings();
     }),
     subscribe(`${devicePath}/state`, (state) => {
+      const priorStatus = model.state?.status;
       model.state = state;
       renderDevice();
       if (state?.status === 'removed') finalizeRemoval(id);
+      else if (state?.status !== priorStatus) initializeMissingSettings();
     }),
   );
 }
@@ -302,9 +341,12 @@ function renderDevice() {
   progress.hidden = !limit || typeof minutes !== 'number';
   progress.max = limit || 1;
   progress.value = Math.min(minutes || 0, limit || 1);
+  const supportsDirectLock = state?.supportsDeviceLock === true;
+  $('#direct-lock-help').hidden = state?.status !== 'active' || supportsDirectLock;
   for (const button of $$('[data-command]')) {
     const command = button.dataset.command;
     const allowed = state?.status === 'active' && code !== 'offline' &&
+      (command !== 'lock_device' || supportsDirectLock) &&
       (command !== 'remove' || !model.pendingRemovals.has(model.selected));
     const redundant = (command === 'lock' && state?.locked === true) || (command === 'unlock' && state?.locked === false);
     button.disabled = !linked || !model.online || !allowed || redundant;
@@ -317,8 +359,87 @@ function renderDevice() {
     offline: offlineCopy,
   };
   $('#management-copy').textContent = managementCopy[code] || 'Yuva’yı bu cihazda durdur veya kaldır.';
+  renderSiteFilter(state, code);
   $('#open-pair').disabled = !model.online;
   $('button[type=submit]', $('#device-settings')).disabled = !model.online || !model.settings || code === 'removed';
+}
+
+function renderSiteFilter(state, deviceStatus) {
+  const categories = Object.values(model.settings?.blockedCategories || {}).filter(Boolean).length;
+  const sites = model.settings?.blockedSites?.length || 0;
+  const hasRules = categories + sites > 0;
+  const savedRules = [categories && `${categories} kategori`, sites && `${sites} ek site`].filter(Boolean).join(' ve ');
+  $('#filter-settings-status').textContent = model.settings && hasRules
+    ? `${savedRules} panele kaydedildi.`
+    : model.settings ? 'Kaydedilmiş site kuralı yok.' : '';
+
+  let badge = ['pending', 'Filtre durumu bekleniyor', ''];
+  if (deviceStatus === 'removed') {
+    badge = ['closed', 'Cihaz kaldırıldı', ''];
+  } else if (deviceStatus === 'stopped') {
+    badge = ['closed', 'Yuva durduruldu', 'Filtreyi kullanmak için Windows’ta Yuva’yı yeniden aç.'];
+  } else if (deviceStatus === 'offline') {
+    badge = ['offline', 'Çevrimdışı', 'Cihaz bağlandığında filtre durumu güncellenir.'];
+  } else if (deviceStatus === 'unverified' || !model.online) {
+    badge = ['pending', 'Durum doğrulanamıyor', 'Panel bağlantısı bekleniyor.'];
+  } else if (state && state.filterMode !== 'pac') {
+    badge = ['update', 'Güncelleme gerekli', 'Yeni filtreyi kullanmak için Windows’taki Yuva uygulamasını güncelle.'];
+  } else if (state?.status === 'active' && state.filterActive === true) {
+    const detail = model.settings?.siteFilterEnabled === false
+      ? 'Kapatma tercihi kaydedildi. Cihazın durum bildirmesi bekleniyor.'
+      : 'Filtre, Windows sistem proxy ayarını kullanan tarayıcılarda çalışıyor.';
+    badge = ['open', 'Filtre açık', detail];
+  } else if (state?.filterPhase === 'waiting_rules' && hasRules) {
+    badge = ['pending', 'Kurallar cihaza iletiliyor', 'Windows’un panelde kaydedilen kuralları alması bekleniyor.'];
+  } else if (Object.hasOwn(filterPhases, state?.filterPhase)) {
+    badge = filterPhases[state.filterPhase];
+  } else if (state) {
+    const tip = hasRules ? 'Windows’ta Yuva → Ebeveyn seçenekleri → Site filtresini başlat yolunu izle.'
+      : 'Başlatmadan önce bir site ya da kategori seçip ayarları kaydet.';
+    badge = ['closed', 'Başlatılmalı', tip];
+  }
+  const [code, label, detail] = badge;
+  const filter = $('#filter-status');
+  filter.dataset.state = code;
+  if (filter.textContent !== label) filter.textContent = label;
+  $('#filter-status-copy').textContent = detail;
+  renderFilterToggle(state, deviceStatus);
+}
+
+function canToggleFilter() {
+  return model.online && model.settingsSaved && model.state?.siteFilterControl === true &&
+    model.state.status !== 'removed' && !model.pendingFilterToggles.has(model.selected);
+}
+
+function renderFilterToggle(state, deviceStatus) {
+  const control = $('#filter-toggle');
+  const enabled = model.settings?.siteFilterEnabled !== false;
+  control.setAttribute('aria-checked', String(enabled));
+  control.disabled = !canToggleFilter();
+  $('#filter-toggle-value').textContent = enabled ? 'Açık' : 'Kapalı';
+  $('#filter-control-copy').textContent = state && state.siteFilterControl !== true
+    ? 'Panelden açıp kapatmak için Windows’taki Yuva uygulamasını güncelle.'
+    : deviceStatus === 'offline' || deviceStatus === 'stopped'
+      ? 'Değişiklik cihaz yeniden bağlandığında uygulanır.'
+      : 'Windows’ta ebeveyn onayı verildikten sonra bu ayar cihazda uygulanır.';
+}
+
+async function toggleSiteFilter() {
+  if (!canToggleFilter()) return;
+  const { selected, selectionEpoch, pendingFilterToggles } = model;
+  const enabled = model.settings.siteFilterEnabled === false;
+  pendingFilterToggles.add(selected);
+  renderDevice();
+  try {
+    await set(deviceRef(selected, 'settings/siteFilterEnabled'), enabled);
+    if (model.selectionEpoch === selectionEpoch)
+      notice(enabled ? 'Site filtresini açma tercihi kaydedildi.' : 'Site filtresini kapatma tercihi kaydedildi.');
+  } catch (error) {
+    if (model.selectionEpoch === selectionEpoch) notice(errorText(error), 'error');
+  } finally {
+    pendingFilterToggles.delete(selected);
+    renderDevice();
+  }
 }
 
 function subscribeEvents() {
@@ -356,6 +477,75 @@ function syncSettings() {
   for (const category of Object.keys(defaultSettings.blockedCategories)) {
     form.elements[category].checked = settings.blockedCategories[category] === true;
   }
+  model.blockedSitesDraft = Array.isArray(settings.blockedSites) ? [...settings.blockedSites] : [];
+  $('#blocked-site-input').value = '';
+  blockedSiteFeedback();
+  renderBlockedSites();
+}
+
+function blockedSiteFeedback(message = '', error = false) {
+  const feedback = $('#blocked-site-feedback');
+  feedback.textContent = message;
+  feedback.hidden = !message;
+  feedback.dataset.error = error;
+}
+
+function renderBlockedSites() {
+  const list = $('#blocked-sites-list');
+  list.replaceChildren(...model.blockedSitesDraft.map((hostname) => {
+    const item = element('li');
+    const remove = element('button', undefined, 'icon-button');
+    remove.type = 'button';
+    remove.setAttribute('aria-label', `${hostname} alan adını kaldır`);
+    remove.dataset.blockedSite = hostname;
+    remove.append(renderIcon(element('span'), 'x'));
+    item.append(element('span', hostname), remove);
+    return item;
+  }));
+  list.hidden = !model.blockedSitesDraft.length;
+}
+
+function addBlockedSite() {
+  const input = $('#blocked-site-input');
+  if (!input.value.trim()) return true;
+  const hostname = normalizeBlockedHostname(input.value);
+  if (!hostname) {
+    blockedSiteFeedback('Geçerli bir alan adı veya HTTP/HTTPS bağlantısı gir.', true);
+    input.focus();
+    return false;
+  }
+  const duplicate = model.blockedSitesDraft.includes(hostname);
+  if (!duplicate && model.blockedSitesDraft.length >= blockedSiteLimit) {
+    blockedSiteFeedback('En fazla 20 site eklenebilir. Yeni bir site eklemek için bir alan adını kaldır.', true);
+    input.focus();
+    return false;
+  }
+  if (!duplicate) {
+    model.blockedSitesDraft.push(hostname);
+    model.settingsDirty = true;
+    renderBlockedSites();
+  }
+  input.value = '';
+  blockedSiteFeedback(duplicate ? 'Bu alan adı listede zaten var.' : 'Alan adı listeye eklendi. Uygulamak için ayarları kaydet.');
+  return true;
+}
+
+async function initializeMissingSettings() {
+  const { selected, selectionEpoch, pendingDefaultSettings } = model;
+  const status = model.state?.status;
+  if (!selected || !model.online || model.settings !== defaultSettings || model.settingsDirty ||
+      (status !== 'active' && status !== 'stopped') || pendingDefaultSettings.has(selected)) return;
+  pendingDefaultSettings.add(selected);
+  try {
+    await runTransaction(deviceRef(selected, 'settings'), (current) => current === null ? defaultSettings : undefined,
+      { applyLocally: false });
+  } catch {
+    if (model.selectionEpoch === selectionEpoch && !model.settingsSaved && !model.settingsDirty) {
+      notice('Başlangıç ayarları kaydedilemedi. Cihaz ayarları bölümünden tekrar kaydetmeyi dene.', 'error');
+    }
+  } finally {
+    pendingDefaultSettings.delete(selected);
+  }
 }
 
 function ensureOnline() {
@@ -386,6 +576,7 @@ async function pair(code) {
     if (!pairing?.deviceId) throw userError('Kod bulunamadı. Windows uygulamasından yeni bir kod al.');
     await update(databaseRef(), {
       [`devices/${pairing.deviceId}/ownership`]: { parentId: uid, pairedAt: serverTimestamp() },
+      [`devices/${pairing.deviceId}/settings`]: defaultSettings,
       [`parents/${uid}/deviceIds/${pairing.deviceId}`]: true,
       [`pairing/${hash}`]: null,
     });
@@ -461,12 +652,16 @@ function renderQuestions() {
 
   const rows = filtered.map(([id, question]) => {
     const row = element('tr');
+    row.setAttribute('role', 'row');
     const actionsCell = element('td');
+    actionsCell.setAttribute('role', 'cell');
     const actions = element('div', undefined, 'table-actions');
     actions.append(questionAction('edit', 'Soruyu düzenle', id), questionAction('delete', 'Soruyu sil', id));
     actionsCell.append(actions);
-    row.append(element('td', question.text, 'question-text'), element('td', `${question.grade}. sınıf`),
-      element('td', question.subject), element('td', question.options[question.correctIndex]), actionsCell);
+    const questionText = tableCell(question.text);
+    questionText.classList.add('question-text');
+    row.append(questionText, tableCell(`${question.grade}. sınıf`, 'Sınıf'), tableCell(question.subject, 'Ders'),
+      tableCell(question.options[question.correctIndex], 'Doğru cevap'), actionsCell);
     return row;
   });
   $('#question-list').replaceChildren(...rows);
@@ -499,7 +694,7 @@ function openQuestion(id = '') {
     form.elements[`option-${letter}`].value = question?.options[index] || '';
   }
   if (question) form.elements.correct.value = String(question.correctIndex);
-  getDialog('question').showModal();
+  openDialog(getDialog('question'));
 }
 
 async function saveQuestion(form) {
@@ -537,81 +732,167 @@ function askConfirm(title, copy, label, operation) {
       getDialog('confirm').close();
     });
   };
-  getDialog('confirm').showModal();
+  openDialog(getDialog('confirm'));
 }
 
-function sendCommand(id, command, message, target = push(deviceRef(id, 'commands'))) {
+function sendCommand(id, command, message, target = push(deviceRef(id, 'commands')), fileQuery) {
   ensureDeviceAvailable(id);
+  if (command === 'lock_device' && model.state.supportsDeviceLock !== true) {
+    throw userError('Bilgisayarı kilitle komutu için Windows’taki Yuva uygulamasını güncelle.');
+  }
   const payload = { type: command, createdAt: serverTimestamp() };
   if (message !== undefined) payload.message = message;
+  if (fileQuery?.entryId) {
+    payload.fileAction = fileQuery.action;
+    payload.entryId = fileQuery.entryId;
+  }
   return set(target, payload);
+}
+
+function resultStatus(text = '', tone = '') {
+  const status = $('#result-status');
+  status.textContent = text;
+  status.dataset.tone = tone;
+}
+
+function setResultLoading(busy) {
+  const content = $('#result-content');
+  content.setAttribute('aria-busy', String(busy));
+  $$('[data-file-action]', content).forEach(button => { button.disabled = busy; });
+}
+
+function cancelFileCommand(session, request) {
+  if (session.kind !== 'files' || !request?.queued) return;
+  const cleanup = set(request.command, null)
+    .then(() => true, () => false)
+    .finally(() => model.fileCancellations.delete(session.deviceId));
+  model.fileCancellations.set(session.deviceId, cleanup);
 }
 
 function stopResult() {
   const session = model.resultSession;
   model.resultSession = null;
-  session?.unsubscribe?.();
-  clearTimeout(session?.timer);
+  const request = session?.request;
+  request?.unsubscribe?.();
+  clearTimeout(request?.timer);
+  clearTimeout(session?.expiry);
+  if (session) cancelFileCommand(session, request);
   $('#result-content').replaceChildren();
-  $('#result-status').textContent = '';
+  setResultLoading(false);
+  resultStatus();
 }
 
-async function requestResult(id, kind) {
+function requestResult(id, kind) {
   stopResult();
   const dialog = getDialog('result');
-  const session = {};
+  const session = { deviceId: id, kind, history: [] };
   model.resultSession = session;
   $('#result-title').textContent = resultTitles[kind];
-  $('#result-status').textContent = 'Cihazdan yanıt bekleniyor…';
-  dialog.showModal();
-  const result = deviceRef(id, `results/${kind}`);
-  const command = push(deviceRef(id, 'commands'));
+  openDialog(dialog);
+  return loadResult(session, kind === 'files' ? { action: 'list' } : undefined);
+}
 
-  const fail = (text) => {
-    if (model.resultSession !== session) return;
-    session.unsubscribe?.();
-    clearTimeout(session.timer);
-    $('#result-status').textContent = text;
+async function loadResult(session, fileQuery, back = false) {
+  if (model.resultSession !== session || session.request) return;
+  const { deviceId, kind } = session;
+  const result = deviceRef(deviceId, `results/${kind}`);
+  const request = { command: push(deviceRef(deviceId, 'commands')) };
+  session.request = request;
+  resultStatus('Cihazdan yanıt bekleniyor…');
+  setResultLoading(true);
+  const current = () => model.resultSession === session && session.request === request;
+  const finish = () => {
+    if (!current()) return false;
+    session.request = null;
+    request.unsubscribe?.();
+    clearTimeout(request.timer);
+    setResultLoading(false);
+    return true;
   };
+  const fail = text => {
+    if (!finish()) return;
+    cancelFileCommand(session, request);
+    resultStatus(text, 'error');
+  };
+  const expired = 'Sonucun görüntüleme süresi doldu.';
+  request.timer = setTimeout(() => fail(kind === 'files'
+    ? 'Cihaz yanıt vermedi. Windows’ta Yuva’nın çalıştığından ve ebeveyn seçeneklerinde izinli klasörün seçili olduğundan emin ol.'
+    : 'Cihaz yanıt vermedi. Yuva’nın çalıştığından ve bu işlemin cihazda izinli olduğundan emin ol.'), resultLifetime);
 
   try {
-    ensureDeviceAvailable(id);
+    const cancellation = model.fileCancellations.get(deviceId);
+    if (kind === 'files' && cancellation && !await cancellation) {
+      throw userError('Önceki dosya isteği sonlandırılamadı. Yeniden dene.');
+    }
+    if (!current()) return;
+    ensureDeviceAvailable(deviceId);
     try {
       await get(result);
     } catch (error) {
       if (error.code !== 'PERMISSION_DENIED' && error.code !== 'permission-denied') throw error;
+      if (!current()) return;
       await set(result, null);
     }
-    if (model.resultSession !== session) return;
-    session.timer = setTimeout(() => fail('Cihaz yanıt vermedi. Yuva’nın çalıştığından ve bu işlemin cihazda izinli olduğundan emin ol.'), 300000);
-    session.unsubscribe = onValue(result, (snapshot) => {
+    if (!current()) return;
+    request.unsubscribe = onValue(result, (snapshot) => {
       const response = snapshot.val();
-      if (model.resultSession !== session || session.received || response?.requestId !== command.key) return;
-      session.received = true;
-      clearTimeout(session.timer);
-      const remaining = response.createdAt + 300000 - (Date.now() + model.serverOffset);
-      if (remaining <= 0) {
-        fail('Sonucun görüntüleme süresi doldu.');
-        return;
-      }
+      if (response?.requestId !== request.command.key || !finish()) return;
       try {
-        const content = displayResult(kind, response.data, dateTime);
+        const remaining = response.createdAt + resultLifetime - (Date.now() + model.serverOffset);
+        if (!(remaining > 0)) {
+          resultStatus(expired, 'error');
+          return;
+        }
+        const content = fileQuery ? fileResultView(session, fileQuery, back, response.data)
+          : displayResult(kind, response.data, dateTime);
+        if (!content) return;
+        clearTimeout(session.expiry);
         $('#result-content').replaceChildren(content);
-        $('#result-status').textContent = `${dateTime.format(response.createdAt)} tarihinde alındı.`;
-        session.timer = setTimeout(() => {
+        resultStatus(`${dateTime.format(response.createdAt)} tarihinde alındı.`);
+        if (fileQuery) {
+          getDialog('result').scrollTop = 0;
+          content.tabIndex = -1;
+          content.focus({ preventScroll: true });
+        }
+        session.expiry = setTimeout(() => {
+          if (model.resultSession !== session) return;
           $('#result-content').replaceChildren();
-          fail('Sonucun görüntüleme süresi doldu.');
+          if (!session.request) resultStatus(expired, 'error');
         }, remaining);
       } catch {
-        fail('Cihazın gönderdiği sonuç okunamadı.');
+        resultStatus('Cihazın gönderdiği sonuç okunamadı.', 'error');
+      } finally {
+        runTransaction(result, (existing) => existing?.requestId === response.requestId ? null : undefined,
+          { applyLocally: false }).catch(() => {});
       }
-      runTransaction(result, (current) => current === null || current.requestId === response.requestId ? null : undefined,
-        { applyLocally: false }).catch(() => {}).finally(() => session.unsubscribe?.());
     }, (error) => fail(errorText(error)));
-    await sendCommand(id, kind, undefined, command);
+    if (!current()) {
+      request.unsubscribe();
+      return;
+    }
+    const sending = sendCommand(deviceId, kind, undefined, request.command, fileQuery);
+    request.queued = true;
+    await sending;
   } catch (error) {
     fail(errorText(error));
   }
+}
+
+function fileResultView(session, query, back, data) {
+  const history = back ? session.history.slice(0, -1) : [...session.history];
+  if (!back && session.fileQuery) history.push(session.fileQuery);
+  const previous = history.at(-1);
+  const { view, error } = renderFileResult(data, dateTime, {
+    back: previous && (() => loadResult(session, previous, true)),
+    open: next => loadResult(session, next),
+  });
+  if (error) {
+    resultStatus(error, 'error');
+    return null;
+  }
+  session.history = history;
+  session.fileQuery = query;
+  return view;
 }
 
 function handleCommand(command) {
@@ -637,14 +918,14 @@ function handleCommand(command) {
     form.onsubmit = (event) => {
       event.preventDefault();
       submitForm(form, async () => {
-        const message = form.elements.message.value.trim();
+        const message = new FormData(form).get('message').trim();
         if (!message) throw userError('Göndermek için bir mesaj yaz.');
         await sendCommand(id, command, message);
         getDialog('message').close();
-        notice('Mesaj isteği cihaza gönderildi.');
+        notice('Mesaj sıraya alındı. Cihaz mesajı gösterdiğinde Son etkinlikler’de görünür.');
       });
     };
-    getDialog('message').showModal();
+    openDialog(getDialog('message'));
   } else if (command === 'stop' || command === 'remove') {
     const removing = command === 'remove';
     const label = removing ? 'Cihazı kaldır' : 'Yuva’yı durdur';
@@ -658,7 +939,7 @@ function handleCommand(command) {
   } else {
     try {
       sendCommand(id, command).then(() => {
-        if (model.selected === id) notice(command === 'lock' ? 'Ders arası isteği cihaza gönderildi.' : 'Kilidi açma isteği cihaza gönderildi.');
+        if (model.selected === id) notice(commandNotices[command]);
       }).catch((error) => notice(errorText(error), 'error'));
     } catch (error) {
       notice(errorText(error), 'error');
@@ -698,8 +979,8 @@ if (firebase) {
     form.reset();
     pairingScanner.reset();
     setError(form);
-    getDialog('pair').showModal();
-    $('#pair-code').focus();
+    openDialog(getDialog('pair'));
+    if (!pointerIsCoarse.matches) $('#pair-code').focus();
   });
   $('#pair-form').addEventListener('submit', (event) => {
     event.preventDefault();
@@ -708,19 +989,39 @@ if (firebase) {
   });
   $('#device-select').addEventListener('change', (event) => selectDevice(event.currentTarget.value));
   $('#device-settings').addEventListener('input', () => { model.settingsDirty = true; });
+  $('#filter-toggle').addEventListener('click', toggleSiteFilter);
+  $('#add-blocked-site').addEventListener('click', addBlockedSite);
+  $('#blocked-site-input').addEventListener('input', () => blockedSiteFeedback());
+  $('#blocked-site-input').addEventListener('keydown', (event) => {
+    if (event.key === 'Enter' && !event.isComposing) {
+      event.preventDefault();
+      addBlockedSite();
+    }
+  });
+  $('#blocked-sites-list').addEventListener('click', (event) => {
+    const button = event.target.closest('[data-blocked-site]');
+    if (!button) return;
+    model.blockedSitesDraft = model.blockedSitesDraft.filter((hostname) => hostname !== button.dataset.blockedSite);
+    model.settingsDirty = true;
+    blockedSiteFeedback();
+    renderBlockedSites();
+    $('#blocked-site-input').focus();
+  });
   $('#device-settings').addEventListener('submit', (event) => {
     event.preventDefault();
     const { selected, selectionEpoch } = model;
     const form = event.currentTarget;
     submitForm(form, async () => {
       ensureOnline();
+      if (!addBlockedSite()) return;
       const fields = new FormData(form);
       const settings = {
         grade: Number(fields.get('grade')),
         dailyLimitMinutes: Number(fields.get('minutes')),
         blockedCategories: Object.fromEntries(Object.keys(defaultSettings.blockedCategories).map((category) => [category, fields.has(category)])),
+        blockedSites: model.blockedSitesDraft.length ? [...model.blockedSitesDraft] : null,
       };
-      await set(deviceRef(selected, 'settings'), settings);
+      await update(deviceRef(selected, 'settings'), settings);
       if (model.selectionEpoch === selectionEpoch) {
         model.settingsDirty = false;
         syncSettings();
@@ -753,12 +1054,15 @@ if (firebase) {
   $$('[data-command]').forEach((button) => button.addEventListener('click', () => handleCommand(button.dataset.command)));
   window.addEventListener('hashchange', renderPage);
   window.addEventListener('pageshow', renderDevice);
+  window.visualViewport?.addEventListener('resize', () => syncDialogViewport());
+  window.visualViewport?.addEventListener('scroll', () => syncDialogViewport());
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden) renderDevice();
   });
   subscribe('.info/connected', (online) => {
     model.online = online === true;
     renderDevice();
+    initializeMissingSettings();
   });
   subscribe('.info/serverTimeOffset', (offset) => {
     model.serverOffset = Number(offset) || 0;

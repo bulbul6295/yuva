@@ -102,10 +102,14 @@ internal sealed class InstallerWindow : Form
     private readonly TextBox password = Surface.Field(128, true);
     private readonly TextBox confirmation = Surface.Field(128, true);
     private readonly CheckBox startup = new() { AutoSize = true, Checked = true, Text = "Windows oturumu açıldığında Yuva’yı başlat" };
+    private readonly CheckBox siteFilter = new() { AutoSize = true, Text = "Site filtresinin panelden yönetilmesine izin ver" };
+    private readonly CheckBox screenshot = new() { AutoSize = true, Text = "İstek üzerine tek ekran karesine izin ver" };
+    private readonly CheckBox history = new() { AutoSize = true, Text = "İstek üzerine yakın tarayıcı geçmişine izin ver" };
+    private string? allowedFolder;
 
     public InstallerWindow()
     {
-        Surface.Style(this, "Yuva kurulumu", new Size(560, 525));
+        Surface.Style(this, "Yuva kurulumu", new Size(560, 655));
         var body = Surface.Column();
         var feedback = Surface.Label("");
         var install = Surface.Button("Onayla ve kur", true);
@@ -119,6 +123,47 @@ internal sealed class InstallerWindow : Form
         name.AccessibleName = "Cihaz adı";
         password.AccessibleName = "Yerel ebeveyn parolası";
         confirmation.AccessibleName = "Parola tekrarı";
+        var folderStatus = Surface.Label("Paylaşılan klasör yok.");
+        var folderActions = Surface.Row();
+        var documents = Surface.Button("Belgeler’e izin ver");
+        var chooseFolder = Surface.Button("Özel klasör seç");
+        var clearFolder = Surface.Button("İzni kaldır");
+        clearFolder.Enabled = false;
+        folderActions.Controls.AddRange([documents, chooseFolder, clearFolder]);
+        void SelectFolder(string path)
+        {
+            try
+            {
+                allowedFolder = ScopedFileBrowser.ApproveRoot(path);
+                folderStatus.Text = $"Paylaşılan klasör: {allowedFolder}";
+                clearFolder.Enabled = true;
+                feedback.Text = "";
+            }
+            catch (Exception ex) when (UninstallCleanup.IsLocalFailure(ex))
+            {
+                feedback.Text = ex.Message;
+            }
+        }
+        var documentsPath = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
+        documents.Enabled = Directory.Exists(documentsPath);
+        documents.Click += (_, _) => SelectFolder(documentsPath);
+        chooseFolder.Click += (_, _) =>
+        {
+            using var picker = new FolderBrowserDialog
+            {
+                Description = "Ebeveynin gezebileceği klasörü seç. Alt klasörler ve metin önizlemeleri izin kapsamına girer.",
+                ShowNewFolderButton = false
+            };
+            if (picker.ShowDialog(this) == DialogResult.OK)
+                SelectFolder(picker.SelectedPath);
+        };
+        clearFolder.Click += (_, _) =>
+        {
+            allowedFolder = null;
+            folderStatus.Text = "Paylaşılan klasör yok.";
+            clearFolder.Enabled = false;
+            feedback.Text = "";
+        };
         body.Controls.AddRange([
             Surface.Label("Yuva", 29, true),
             Surface.Label("Yuva Ebeveyn Kontrol uygulaması bu bilgisayara kurulacak, onaylıyor musunuz?", 14, true),
@@ -126,7 +171,11 @@ internal sealed class InstallerWindow : Form
             Surface.Label("Cihaz adı"), name,
             Surface.Label("Yerel ebeveyn parolası (en az 8 karakter)"), password,
             Surface.Label("Parolayı tekrar gir"), confirmation,
-            startup, buttons, feedback
+            startup,
+            Surface.Label("İsteğe bağlı izinler", 14, true),
+            siteFilter, screenshot, history,
+            Surface.Label("Dosya yöneticisi", 12, true), folderStatus, folderActions,
+            feedback, buttons
         ]);
         Controls.Add(body);
         install.Click += (_, _) =>
@@ -142,7 +191,12 @@ internal sealed class InstallerWindow : Form
 
     public DeviceState CreateState()
     {
-        var state = new DeviceState { Name = name.Text.Trim(), StartWithWindows = startup.Checked };
+        var state = new DeviceState
+        {
+            Name = name.Text.Trim(), StartWithWindows = startup.Checked,
+            SiteFilterApproved = siteFilter.Checked, AllowScreenshot = screenshot.Checked, AllowHistory = history.Checked,
+            AllowedFolder = allowedFolder
+        };
         state.SetPassword(password.Text);
         return state;
     }

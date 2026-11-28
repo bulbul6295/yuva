@@ -29,9 +29,11 @@ if ($LASTEXITCODE -ne 0) { throw '.NET publish failed.' }
 
 New-Item -ItemType Directory -Path $output -Force | Out-Null
 Copy-Item -LiteralPath (Join-Path $publish 'Yuva.exe') -Destination $output -Force
-foreach ($file in @('Yuva.Core.dll', 'Yuva.Watchdog.exe', 'Yuva.Filter.exe')) {
+foreach ($file in @('Yuva.Core.dll', 'Yuva.Watchdog.exe')) {
     Copy-Item -LiteralPath (Join-Path $build "Release\$file") -Destination $output -Force
 }
-Copy-Item -LiteralPath (Join-Path $native 'Set-WfpHelper.ps1') -Destination $output -Force
+Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'Update-Yuva.ps1') -Destination $output -Force
 Copy-Item -LiteralPath $config -Destination (Join-Path $output 'yuva.config.json') -Force
+$clientHash = (Get-FileHash -LiteralPath (Join-Path $output 'Yuva.exe') -Algorithm SHA256).Hash
+Set-Content -LiteralPath (Join-Path $output 'Yuva.sha256') -Value $clientHash -Encoding ascii
 Write-Output $output
